@@ -229,14 +229,33 @@ final class SourceTextView: NSTextView {
         fitToScrollView()
     }
 
-    /// The width the text can be seen in: the clip view's, less the content insets macOS
-    /// gives the scroll view where something floats over it, such as the sidebar. Nil
-    /// before the scroll view has a usable size.
+    /// The width the text can be seen in, measured where it is on screen: the clip view,
+    /// less its content insets (macOS adds them where something floats over the editor,
+    /// such as the sidebar), less whatever the line-number gutter and a classic scroll bar
+    /// cover. The scroll view's content size counts the gutter's width as visible, which
+    /// laid the text out a gutter's width too wide. Nil before the scroll view has a usable
+    /// size.
     private var visibleTextWidth: CGFloat? {
-        guard let scrollView = enclosingScrollView else { return nil }
-        let insets = scrollView.contentInsets
-        let width = scrollView.contentSize.width - insets.left - insets.right
+        guard let edges = visibleTextEdges else { return nil }
+        let width = edges.right - edges.left
         return width >= Self.minimumLayoutWidth ? width : nil
+    }
+
+    /// The left and right edges of the visible text area, in the scroll view's coordinates,
+    /// and the right edge it has when no classic scroll bar takes room from it.
+    private var visibleTextEdges: (left: CGFloat, right: CGFloat, rightWithoutScroller: CGFloat)? {
+        guard let scrollView = enclosingScrollView else { return nil }
+        let clip = scrollView.contentView
+        var left = clip.frame.minX + clip.contentInsets.left
+        let right = clip.frame.maxX - clip.contentInsets.right
+        if scrollView.rulersVisible, let ruler = scrollView.verticalRulerView, !ruler.isHidden {
+            left = max(left, ruler.frame.maxX)
+        }
+        var visibleRight = right
+        if scrollView.scrollerStyle == .legacy, let scroller = scrollView.verticalScroller, !scroller.isHidden {
+            visibleRight = min(visibleRight, scroller.frame.minX)
+        }
+        return (left, visibleRight, right)
     }
 
     /// With lines wrapped, the text is never wider than what can be seen, whatever asks
@@ -273,10 +292,7 @@ final class SourceTextView: NSTextView {
         }
         // The column is centred in a width that doesn't change when a scroll bar appears or
         // disappears, so the two can't keep re-laying each other out.
-        var stableWidth = scrollView.frame.width - scrollView.contentInsets.left - scrollView.contentInsets.right
-        if scrollView.rulersVisible, let ruler = scrollView.verticalRulerView {
-            stableWidth -= ruler.ruleThickness
-        }
+        let stableWidth = visibleTextEdges.map { $0.rightWithoutScroller - $0.left } ?? visible.width
         updateReadableWidthInset(visibleWidth: min(stableWidth, visible.width + 20))
         // Keep the text container exactly as wide as the text area. Tracking the text view's
         // width only happens when its frame changes, so a container that got out of step

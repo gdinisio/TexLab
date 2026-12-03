@@ -3,6 +3,20 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.48 — Wrapping that leaves out the line numbers
+
+- **Lines wrap at the visible edge, with line numbers shown.** With Wrap Lines on, every
+  long line still ran a few characters past the right edge and the editor could scroll
+  sideways by that much. The amount was the width of the line-number gutter: the editor
+  took the scroll view's content size as the width it could show text in, and that size
+  counted the gutter beside the text as visible. The text was laid out a gutter's width
+  too wide. A screenshot of the problem matched it exactly: about 169 columns showed,
+  and lines held 175. The editor now measures the visible width where the text actually
+  is on screen: the clip view, less its content insets, less what the gutter and a
+  classic scroll bar cover. Lines wrap inside the edge, and with the text never wider
+  than that, there is nothing to scroll to sideways. v1.47's limit on the text's width
+  now uses this measure too.
+
 ## v1.47 — Lines wrap at the editor's edge
 
 - **No sideways scrolling with Wrap Lines on.** The editor sized its text to the whole
