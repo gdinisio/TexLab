@@ -79,6 +79,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   and checks prose and comments only.
 - **Line numbers** with the current line emphasised and issue markers; click a number to
   select the line. A subtle current line highlight.
+- **Wrap Lines** (View menu, and Settings) wraps at the editor's edge, where it meets the
+  preview, so the editor never scrolls sideways; with it off, long lines scroll.
 - **Smart editing** — automatic indentation; Return after `\begin{itemize}` closes the
   environment and starts an `\item`; Return continues a list and an empty item leaves it
   (Option-Return inserts a plain line break); brackets and `$` pair automatically, and

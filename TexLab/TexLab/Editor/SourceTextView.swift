@@ -213,11 +213,14 @@ final class SourceTextView: NSTextView {
         let unbounded = CGFloat(Float.greatestFiniteMagnitude)
         if configuration.wrapsLines {
             scrollView.hasHorizontalScroller = false
+            // Nothing to scroll to sideways, not even a rubber-band bounce.
+            scrollView.horizontalScrollElasticity = .none
             isHorizontallyResizable = false
             autoresizingMask = []
             container.widthTracksTextView = true
         } else {
             scrollView.hasHorizontalScroller = true
+            scrollView.horizontalScrollElasticity = .automatic
             isHorizontallyResizable = true
             autoresizingMask = []
             container.widthTracksTextView = false
@@ -226,16 +229,36 @@ final class SourceTextView: NSTextView {
         fitToScrollView()
     }
 
+    /// The width the text can be seen in: the clip view's, less the content insets macOS
+    /// gives the scroll view where something floats over it, such as the sidebar. Nil
+    /// before the scroll view has a usable size.
+    private var visibleTextWidth: CGFloat? {
+        guard let scrollView = enclosingScrollView else { return nil }
+        let insets = scrollView.contentInsets
+        let width = scrollView.contentSize.width - insets.left - insets.right
+        return width >= Self.minimumLayoutWidth ? width : nil
+    }
+
+    /// With lines wrapped, the text is never wider than what can be seen, whatever asks
+    /// for more, so it wraps at the editor's edge and can't scroll sideways.
+    override func setFrameSize(_ newSize: NSSize) {
+        var size = newSize
+        if configuration.wrapsLines, let width = visibleTextWidth, size.width > width + 0.5 {
+            size.width = width
+        }
+        super.setFrameSize(size)
+    }
+
     /// Sizes the editor to its scroll view. The text view is created before SwiftUI gives
     /// the scroll view a size, and autoresizing doesn't reliably catch up, which would leave
     /// the text laid out in a zero-width container — invisible. The scroll view calls this
     /// whenever it lays out.
     func fitToScrollView() {
         guard let scrollView = enclosingScrollView else { return }
-        let visible = scrollView.contentSize
         // Ignore the momentary tiny sizes SwiftUI passes through while laying out a split
         // view: laying the text out in them wraps after every character.
-        guard visible.width >= Self.minimumLayoutWidth, visible.height > 0 else { return }
+        guard let visibleWidth = visibleTextWidth, scrollView.contentSize.height > 0 else { return }
+        let visible = NSSize(width: visibleWidth, height: scrollView.contentSize.height)
         // Fill the visible area, so clicking below the last line still places the caret.
         minSize = NSSize(width: configuration.wrapsLines ? 0 : visible.width, height: visible.height)
         if configuration.wrapsLines {
@@ -250,7 +273,7 @@ final class SourceTextView: NSTextView {
         }
         // The column is centred in a width that doesn't change when a scroll bar appears or
         // disappears, so the two can't keep re-laying each other out.
-        var stableWidth = scrollView.frame.width
+        var stableWidth = scrollView.frame.width - scrollView.contentInsets.left - scrollView.contentInsets.right
         if scrollView.rulersVisible, let ruler = scrollView.verticalRulerView {
             stableWidth -= ruler.ruleThickness
         }
@@ -262,6 +285,14 @@ final class SourceTextView: NSTextView {
             let width = max(frame.width - 2 * textContainerInset.width, Self.minimumLayoutWidth)
             if abs(container.size.width - width) > 0.5 {
                 container.size = NSSize(width: width, height: CGFloat(Float.greatestFiniteMagnitude))
+            }
+            // A sideways scroll left from before lines were wrapped, or from a wider window,
+            // goes back to the edge.
+            let clip = scrollView.contentView
+            let allowed = clip.constrainBoundsRect(clip.bounds)
+            if abs(allowed.origin.x - clip.bounds.origin.x) > 0.5 {
+                clip.scroll(to: NSPoint(x: allowed.origin.x, y: clip.bounds.origin.y))
+                scrollView.reflectScrolledClipView(clip)
             }
         }
         lineNumberRuler?.needsDisplay = true

@@ -3,6 +3,20 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.47 — Lines wrap at the editor's edge
+
+- **No sideways scrolling with Wrap Lines on.** The editor sized its text to the whole
+  width of its scroll view. On macOS 26, where the sidebar floats over the content
+  beside it, the scroll view can be given content insets for the part something floats
+  over. The text was then wider than what could be seen by that much: lines wrapped
+  past the right edge, under the preview, and the editor scrolled sideways to reach
+  them. The width the text is laid out in is now the visible width, less any insets, so
+  lines wrap exactly at the border between the editor and the preview.
+- **Never wider than the view.** With lines wrapped, the text view refuses any width
+  greater than what can be seen, whatever asks for it. Sideways rubber-banding is off.
+  A sideways scroll left over from before Wrap Lines was turned on goes back to the edge.
+  With Wrap Lines off, long lines scroll as before.
+
 ## v1.46 — A cleaner Welcome window, and Clear for recents
 
 - **Actions on one line.** Create New Project, Open Existing Project, Clone Git
