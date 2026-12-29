@@ -39,8 +39,12 @@ enum VisualLabelRenderer {
             let captionWidth = chipIconWidth(font) + 4 + caption.size().width
             let width = min(max(artwork.width, captionWidth), availableWidth)
             return (CGSize(width: ceil(width), height: ceil(artwork.height + previewGap + caption.size().height + 8)), 4)
-        case .environment(_, let italic):
-            let headingFont = environmentFont(font, italic: italic)
+        case .block(let style, let title):
+            let text = blockHeading(label.text, title: title, style: style, font: font)
+            let height = ceil(font.ascender - font.descender) + 2
+            return (CGSize(width: ceil(min(text.size().width + 2, availableWidth)), height: height), -font.descender + 1)
+        case .environment(let centred):
+            let headingFont = environmentFont(font, centred: centred)
             let text = NSAttributedString(string: label.text, attributes: [.font: headingFont])
             let height = ceil(headingFont.ascender - headingFont.descender) + 6
             return (CGSize(width: ceil(text.size().width) + 2, height: height), environmentDescent(headingFont))
@@ -77,8 +81,14 @@ enum VisualLabelRenderer {
         case .preview(let systemImage, let onPaper):
             guard let image, image.size.width > 0, image.size.height > 0 else { return }
             drawPreview(label.text, image: image, systemImage: systemImage, onPaper: onPaper, in: rect, font: font)
-        case .environment(_, let italic):
-            let headingFont = environmentFont(font, italic: italic)
+        case .block(let style, let title):
+            let text = blockHeading(label.text, title: title, style: style, font: font)
+            let height = ceil(text.size().height)
+            let baseline = rect.maxY + font.descender - 1
+            text.draw(with: NSRect(x: rect.minX, y: baseline - font.ascender, width: rect.width, height: height),
+                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        case .environment(let centred):
+            let headingFont = environmentFont(font, centred: centred)
             let text = NSAttributedString(string: label.text, attributes: [
                 .font: headingFont,
                 .foregroundColor: NSColor.labelColor,
@@ -102,7 +112,7 @@ enum VisualLabelRenderer {
             let imageRect = rect.insetBy(dx: 0, dy: 4)
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: imageRect, xRadius: 4, yRadius: 4).addClip()
-            image.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            Artwork.draw(image, in: imageRect)
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -148,7 +158,7 @@ enum VisualLabelRenderer {
         } else {
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: artwork, xRadius: 4, yRadius: 4).addClip()
-            image.draw(in: artwork, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            Artwork.draw(image, in: artwork)
             NSGraphicsContext.restoreGraphicsState()
         }
         guard !caption.isEmpty else { return }
@@ -161,7 +171,7 @@ enum VisualLabelRenderer {
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: iconSize - 3, weight: .medium)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.secondaryLabelColor]))) {
             let size = symbol.size
-            symbol.draw(in: NSRect(x: x + (iconSize - size.width) / 2, y: y + (textSize.height - size.height) / 2, width: size.width, height: size.height),
+            symbol.draw(in: Artwork.aligned(NSRect(x: x + (iconSize - size.width) / 2, y: y + (textSize.height - size.height) / 2, width: size.width, height: size.height)),
                         from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         x += iconSize + 4
@@ -197,10 +207,27 @@ enum VisualLabelRenderer {
         ])
     }
 
-    /// Theorem-like headings in bold and Proof in italic, in the text's own typeface and
-    /// size, as LaTeX sets them.
-    private static func environmentFont(_ font: NSFont, italic: Bool) -> NSFont {
-        italic ? variant(of: font, traits: .italic) : variant(of: font, traits: .bold)
+    /// Abstract in bold at the text's size; Contents, References and the like at the size
+    /// of a section's heading, which is what they are in print.
+    private static func environmentFont(_ font: NSFont, centred: Bool) -> NSFont {
+        variant(of: font, traits: .bold, scale: centred ? 1 : SyntaxHighlighter.headingScale(2))
+    }
+
+    /// The heading of a theorem-like block: what it is in the block's colour, then its
+    /// title. Proofs are quieter, in italic, as they are in print.
+    private static func blockHeading(_ name: String, title: String?, style: VisualBlock.Style, font: NSFont) -> NSAttributedString {
+        let isProof = style == .proof
+        let text = NSMutableAttributedString(string: name, attributes: [
+            .font: variant(of: font, traits: isProof ? .italic : .bold),
+            .foregroundColor: isProof ? NSColor.secondaryLabelColor : BlockPalette.color(for: style),
+        ])
+        if let title, !title.isEmpty {
+            text.append(NSAttributedString(string: "  " + title, attributes: [
+                .font: font,
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+        }
+        return text
     }
 
     private static func environmentDescent(_ font: NSFont) -> CGFloat {
@@ -216,7 +243,7 @@ enum VisualLabelRenderer {
 
     private static func titleText(_ string: String, font: NSFont) -> NSAttributedString {
         NSAttributedString(string: string, attributes: [
-            .font: variant(of: font, traits: .bold, scale: 1.8),
+            .font: variant(of: font, traits: .bold, scale: SyntaxHighlighter.titleScale),
             .foregroundColor: NSColor.labelColor,
         ])
     }
@@ -239,7 +266,7 @@ enum VisualLabelRenderer {
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: iconSize - 3, weight: .semibold)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.controlAccentColor]))) {
             let size = symbol.size
-            symbol.draw(in: NSRect(x: x + (iconSize - size.width) / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height),
+            symbol.draw(in: Artwork.aligned(NSRect(x: x + (iconSize - size.width) / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)),
                         from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         x += iconSize + 3
@@ -247,5 +274,19 @@ enum VisualLabelRenderer {
         let textSize = text.size()
         text.draw(with: NSRect(x: x, y: rect.midY - textSize.height / 2, width: max(rect.maxX - chipPadding - x, 0), height: textSize.height),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+}
+
+/// The colours of theorem-like blocks, by what they say.
+enum BlockPalette {
+    static func color(for style: VisualBlock.Style) -> NSColor {
+        switch style {
+        case .result: .systemIndigo
+        case .definition: .systemBlue
+        case .example: .systemGreen
+        case .exercise: .systemOrange
+        case .remark: .systemGray
+        case .proof: .tertiaryLabelColor
+        }
     }
 }

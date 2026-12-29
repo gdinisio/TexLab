@@ -36,6 +36,9 @@ final class SourceTextView: NSTextView {
     var jumpToDefinition: ((Int) -> Bool)?
 
     private var currentLineRect: NSRect?
+    /// Whether the selection is being moved by a key or the mouse, which pass over what is
+    /// collapsed; anything else that selects collapsed text expands it.
+    private var isMovingSelection = false
     /// Text to recolour once the current edit has finished, in the text's current offsets.
     private var pendingHighlight: NSRange?
     private var isHighlightFlushScheduled = false
@@ -139,6 +142,7 @@ final class SourceTextView: NSTextView {
 
         textView.storageObserver.textView = textView
         storage.delegate = textView.storageObserver
+        layoutManager.blocks = { [weak textView] in textView?.highlighter.blocks ?? [] }
         textView.applyConfiguration(previous: nil)
         return (scrollView, textView)
     }
@@ -414,6 +418,7 @@ final class SourceTextView: NSTextView {
     fileprivate func textStorageWillProcessEditing(_ storage: NSTextStorage, editedMask: NSTextStorageEditActions, range: NSRange, delta: Int) {
         guard editedMask.contains(.editedCharacters) else { return }
         lineIndex.update(from: storage.mutableString, editedRange: range, changeInLength: delta)
+        highlighter.textWillChange(editedRange: range, changeInLength: delta)
         presentationTextWillChange(editedRange: range, changeInLength: delta)
         placeholdersTextWillChange(editedRange: range, changeInLength: delta)
         // Colouring is applied afterwards as its own edit. Changing attributes beyond the
@@ -483,6 +488,10 @@ final class SourceTextView: NSTextView {
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        var ranges = ranges
+        if isMovingSelection, !folds.isEmpty, ranges.count == 1 {
+            ranges = [NSValue(range: selectionAroundFolds(ranges[0].rangeValue, from: selectedRange()))]
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
         if completionPopup.isVisible && !isAcceptingCompletion {
             scheduleCompletionUpdate()
@@ -528,6 +537,12 @@ final class SourceTextView: NSTextView {
             let glyphs = layoutManager.glyphRange(forCharacterRange: paragraph, actualCharacterRange: nil)
             layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { fragmentRect, _, _, _, _ in
                 lineRect = lineRect.union(fragmentRect)
+            }
+            // The space around a heading or a block isn't part of its line.
+            if !lineRect.isNull, let style = storage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle {
+                let before = paragraph.location > 0 ? style.paragraphSpacingBefore : 0
+                lineRect.origin.y += before
+                lineRect.size.height = max(lineRect.height - before - style.paragraphSpacing, 1)
             }
         }
         guard !lineRect.isNull, lineRect.height > 0 else { return nil }
@@ -713,7 +728,7 @@ final class SourceTextView: NSTextView {
                 setSelectedRange(NSRange(location: region.range.location, length: 0))
             case .hidden:
                 // Hidden markup isn't drawn, so it can't be clicked; edit as usual.
-                super.mouseDown(with: event)
+                trackSelection(with: event)
             case .label(let label, _):
                 let end = NSMaxRange(label.range)
                 if case .inline = label.kind, end < (textStorage?.length ?? 0),
@@ -727,7 +742,13 @@ final class SourceTextView: NSTextView {
             }
             return
         }
+        trackSelection(with: event)
+    }
+
+    private func trackSelection(with event: NSEvent) {
+        isMovingSelection = true
         super.mouseDown(with: event)
+        isMovingSelection = false
     }
 
     override func insertNewline(_ sender: Any?) {
@@ -863,7 +884,12 @@ final class SourceTextView: NSTextView {
         if completionPopup.isVisible, handleCompletionCommand(selector) {
             return
         }
+        // moveDown:, moveWordRightAndModifySelection:, pageUp:, scrollToEndOfDocument:…
+        let name = NSStringFromSelector(selector)
+        let wasMoving = isMovingSelection
+        isMovingSelection = name.hasPrefix("move") || name.hasPrefix("page") || name.hasPrefix("scroll")
         super.doCommand(by: selector)
+        isMovingSelection = wasMoving
     }
 
     override func becomeFirstResponder() -> Bool {

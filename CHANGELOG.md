@@ -3,6 +3,27 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.49 — A sharper, calmer Visual editor
+
+- **Sharp formulas, drawings and figures.** They were drawn through a cached bitmap, at
+  positions between pixels and at sizes rounded up, which blurred and slightly stretched
+  them. PDF artwork is now drawn as vectors, exactly to scale, and everything drawn in the
+  text sits on whole pixels.
+- **Maths that matches the text.** Formulas are sized so their letters are as tall as the
+  text's, sit without extra space around them, and no longer push the lines of a paragraph
+  apart. Display maths has more room, and maths in a heading takes the heading's size.
+- **Headings closer to print.** Semibold and only a little larger than the text, with
+  space around them, instead of large and bold.
+- **Theorems, definitions, examples and proofs as blocks.** A slim bar in the block's
+  colour runs beside its indented text, under a heading with its name and title. Short
+  names and environments the file defines with `\newtheorem` or `\declaretheorem` work too.
+- **Collapsed parts behave.** The arrow keys and the mouse pass over one in a single step
+  instead of opening it, and a selection takes it whole; Find and the outline still open
+  what they go to. A collapsed section stays in step with edits elsewhere, so its chevron
+  always works. What was collapsed inside something stays collapsed when that is opened.
+- **Better chips.** They never run past the edge, their pictures fit, and they say what
+  they hold — "Lemma: Zorn", Drawing, List, Equation — rather than `\begin{…} … \end{…}`.
+
 ## v1.48 — Wrapping that leaves out the line numbers
 
 - **Lines wrap at the visible edge, with line numbers shown.** With Wrap Lines on, every

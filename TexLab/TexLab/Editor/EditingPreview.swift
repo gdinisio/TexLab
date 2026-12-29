@@ -140,7 +140,7 @@ private final class ArtworkView: NSView {
             RenderedPaper.draw(content.image, in: bounds)
         case .picture:
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).addClip()
-            content.image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            Artwork.draw(content.image, in: bounds)
         }
         context.endTransparencyLayer()
         context.restoreGState()

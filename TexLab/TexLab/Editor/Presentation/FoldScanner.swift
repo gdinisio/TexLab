@@ -27,7 +27,21 @@ nonisolated struct FoldableRegion: Sendable, Equatable {
     var caption: String?
     /// The first `\includegraphics` path in the environment, as written.
     var imagePath: String?
+    /// What a theorem-like environment is called, with its title: "Lemma: Zorn".
+    var blockTitle: String?
     var lineCount: Int
+
+    /// Whether `other` is this part of the source, found again after an edit: the same kind
+    /// of thing starting at the same place.
+    func isSamePart(as other: FoldableRegion) -> Bool {
+        guard range.location == other.range.location else { return false }
+        switch (kind, other.kind) {
+        case (.environment, .environment): return environment == other.environment
+        case (.section(let level, _, _), .section(let otherLevel, _, _)): return level == otherLevel
+        case (.preamble, .preamble), (.comments, .comments): return true
+        default: return false
+        }
+    }
 
     var isFloat: Bool {
         kind == .environment && FoldScanner.floatEnvironments.contains(environment)
@@ -58,8 +72,19 @@ nonisolated struct FoldableRegion: Sendable, Equatable {
             caption.map { String(localized: "Figure: \($0)") } ?? String(localized: "Figure")
         case "table", "table*":
             caption.map { String(localized: "Table: \($0)") } ?? String(localized: "Table")
+        case "tikzpicture", "circuitikz", "forest": String(localized: "Drawing")
+        case "tabular", "tabular*", "tabularx", "tabulary", "longtable": String(localized: "Table")
+        case "itemize", "enumerate", "description": String(localized: "List")
+        case "abstract": String(localized: "Abstract")
+        case "verbatim", "lstlisting", "minted": String(localized: "Code")
         default:
-            "\\begin{\(environment)} … \\end{\(environment)}"
+            if let blockTitle {
+                blockTitle
+            } else if LaTeXLanguage.mathEnvironments.contains(environment) {
+                String(localized: "Equation")
+            } else {
+                environment
+            }
         }
     }
 
@@ -75,11 +100,12 @@ nonisolated struct FoldableRegion: Sendable, Equatable {
     private var environmentSystemImage: String {
         switch environment {
         case "figure", "figure*", "wrapfigure", "subfigure": "photo"
-        case "table", "table*", "tabular", "tabularx", "longtable": "tablecells"
+        case "table", "table*", "tabular", "tabular*", "tabularx", "tabulary", "longtable": "tablecells"
         case "itemize", "enumerate", "description": "list.bullet"
+        case "tikzpicture", "circuitikz", "forest": "scribble.variable"
         case "frame": "rectangle.on.rectangle"
         case "verbatim", "lstlisting", "minted": "chevron.left.forwardslash.chevron.right"
-        default: LaTeXLanguage.mathEnvironments.contains(environment) ? "function" : "curlybraces"
+        default: blockTitle != nil ? "text.quote" : LaTeXLanguage.mathEnvironments.contains(environment) ? "function" : "curlybraces"
         }
     }
 
@@ -100,6 +126,7 @@ nonisolated enum FoldScanner {
 
     static func scan(_ text: String) -> [FoldableRegion] {
         let string = text as NSString
+        let catalog = TheoremCatalog(string)
         var open: [(name: String, location: Int)] = []
         var regions: [FoldableRegion] = []
 
@@ -125,6 +152,7 @@ nonisolated enum FoldScanner {
                 environment: name,
                 caption: firstBraceArgument(of: captionPattern, in: string, range: range).map(OutlineParser.cleanTitle),
                 imagePath: firstCapture(of: graphicsPattern, in: string, range: range),
+                blockTitle: blockTitle(for: name, in: string, range: range, catalog: catalog),
                 lineCount: lineCount
             ))
         }
@@ -132,6 +160,21 @@ nonisolated enum FoldScanner {
         regions += sectionRegions(in: string)
         regions += commentRegions(in: string)
         return regions.sorted { $0.range.location < $1.range.location }
+    }
+
+    /// "Lemma", or "Lemma: Zorn" for `\begin{lemma}[Zorn]`; a proof's title replaces the
+    /// word, as in print.
+    private static func blockTitle(for name: String, in string: NSString, range: NSRange, catalog: TheoremCatalog) -> String? {
+        guard let entry = catalog.entry(for: name) else { return nil }
+        let start = range.location + ("\\begin{\(name)}" as NSString).length
+        guard start < NSMaxRange(range), string.character(at: start) == Char.openBracket else { return entry.title }
+        let line = string.lineRange(for: NSRange(location: start, length: 0))
+        let limit = min(NSMaxRange(line), NSMaxRange(range))
+        let close = string.range(of: "]", options: [.backwards], range: NSRange(location: start, length: limit - start))
+        guard close.location != NSNotFound else { return entry.title }
+        let title = OutlineParser.cleanTitle(string.substring(with: NSRange(location: start + 1, length: close.location - start - 1)))
+        guard !title.isEmpty else { return entry.title }
+        return entry.style == .proof ? title : "\(entry.title): \(title)"
     }
 
     // MARK: - Preamble

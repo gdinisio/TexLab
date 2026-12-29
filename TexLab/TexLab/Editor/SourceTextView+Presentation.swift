@@ -32,9 +32,11 @@ extension SourceTextView {
         let lineHeight = manager.defaultLineHeight(for: font) * (highlighter.theme.paragraphStyle.lineHeightMultiple > 0 ? highlighter.theme.paragraphStyle.lineHeightMultiple : 1)
         var replacements: [Replacement] = []
 
-        for fold in folds where NSMaxRange(fold.range) <= length {
+        let availableWidth = presentationWidth
+        let visibleFolds = outermostFolds
+        for fold in visibleFolds where NSMaxRange(fold.range) <= length {
             let thumbnail = fold.imagePath.flatMap { thumbnail(for: $0) }
-            let size = FoldChip.size(for: fold, thumbnail: thumbnail, font: font, lineHeight: lineHeight)
+            let size = FoldChip.size(for: fold, thumbnail: thumbnail, font: font, lineHeight: lineHeight, availableWidth: availableWidth)
             // Centre the chip on the text of the line.
             let textMiddle = (font.ascender + font.descender) / 2
             let descent = max(size.height / 2 - textMiddle, -font.descender)
@@ -44,19 +46,23 @@ extension SourceTextView {
                 size: size,
                 descent: descent,
                 fillsLine: false,
-                identity: "fold:\(fold.summary):\(Self.imageIdentity(thumbnail)):\(font.pointSize)"
+                identity: "fold:\(fold.summary):\(fold.lineCount):\(size.width):\(Self.imageIdentity(thumbnail)):\(font.pointSize)"
             ))
         }
 
         let revealedElements = visualElementsTouchingSelection()
         revealedVisuals = revealedElements
+        let foldedRanges = visibleFolds.map(\.range)
+        /// Something collapsed hides everything in it, so nothing there is drawn as well.
+        func isCollapsed(_ range: NSRange) -> Bool {
+            foldedRanges.contains { NSIntersectionRange($0, range).length > 0 }
+        }
         if configuration.stylesFormatting {
-            let availableWidth = presentationWidth
             for element in visualElements where NSMaxRange(element.range) <= length && !revealedElements.contains(element.range.location) {
-                for markup in element.hidden where markup.length > 0 {
+                for markup in element.hidden where markup.length > 0 && !isCollapsed(markup) {
                     replacements.append(Replacement(range: markup, kind: .hidden, size: .zero, descent: 0, fillsLine: false, identity: "hidden"))
                 }
-                guard var label = element.label else { continue }
+                guard var label = element.label, !isCollapsed(label.range) else { continue }
                 var image: NSImage?
                 if case .picture(let path) = label.kind {
                     guard configuration.showsImages else { continue }
@@ -80,12 +86,17 @@ extension SourceTextView {
         let revealed = mathRegionsTouchingSelection()
         revealedMath = revealed
         if configuration.showsRenderedMath {
-            // Formulas are typeset at 10 pt; scale them to the editor's text.
+            // Drawings and tables are typeset at 10 pt; scale them to the editor's text.
             let scale = font.pointSize / 10
-            let availableWidth = presentationWidth
+            // A formula's letters are made as tall as the text's: Computer Modern is small
+            // for its size, so at the same point size formulas would look too small.
+            let mathScale = scale * min(max(font.xHeight / font.pointSize / 0.431, 1), 1.12)
+            let headings = visualElements.compactMap { element -> (range: NSRange, scale: CGFloat)? in
+                guard case .heading(let level) = element.role, let content = element.contentRange else { return nil }
+                return (content, SyntaxHighlighter.headingScale(level))
+            }
             for region in mathRegions where NSMaxRange(region.range) <= length && !revealed.contains(region.range.location) {
-                guard let math = renderedMath[region.key],
-                      !folds.contains(where: { NSIntersectionRange($0.range, region.range).length > 0 }) else { continue }
+                guard let math = renderedMath[region.key], !isCollapsed(region.range) else { continue }
                 if region.isBlock {
                     // A drawing or table, on a piece of paper that fits the editor.
                     let fitted = RenderedPaper.fittedSize(of: math.size, scale: scale, availableWidth: availableWidth, lineHeight: lineHeight)
@@ -101,13 +112,21 @@ extension SourceTextView {
                     ))
                     continue
                 }
+                // In a heading, at the heading's size.
+                let headingScale = headings.first { NSLocationInRange(region.range.location, $0.range) }?.scale ?? 1
+                let size = mathScale * headingScale
+                let border = MathImage.border
                 replacements.append(Replacement(
                     range: region.range,
                     kind: .math(math, region: region),
-                    size: CGSize(width: ceil(math.size.width * scale), height: ceil(math.size.height * scale)),
-                    descent: math.depth * scale,
+                    // Exactly to scale: rounding the size would stretch the formula.
+                    size: CGSize(width: max(math.size.width - 2 * border, 0) * size, height: max(math.size.height - 2 * border, 0) * size),
+                    descent: (math.depth - border) * size,
                     fillsLine: region.standsAlone,
-                    identity: "math:\(region.key):\(scale)"
+                    bleed: border * size,
+                    // Inline formulas leave the line spacing of a paragraph even.
+                    margin: region.standsAlone ? (lineHeight * 0.35).rounded() : 0,
+                    identity: "math:\(region.key):\(size)"
                 ))
             }
         }
@@ -137,9 +156,14 @@ extension SourceTextView {
     /// a collapsed environment when the selection moves inside it.
     func selectionDidChangeForPresentation() {
         let selection = selectedRange()
-        if let fold = folds.first(where: { contains($0.range, strictly: selection.location) || contains($0.range, strictly: NSMaxRange(selection)) }) {
+        if folds.contains(where: { holds(selection, $0) }) {
+            // Something went to text that's collapsed: Find, an issue, a heading in the
+            // outline. The arrow keys and the mouse go around instead.
             DispatchQueue.main.async { [weak self] in
-                self?.unfold(fold)
+                guard let self else { return }
+                let selection = self.selectedRange()
+                self.folds.removeAll { self.holds(selection, $0) }
+                self.updatePresentation()
             }
             return
         }
@@ -150,6 +174,42 @@ extension SourceTextView {
         } else {
             updateEditingPreview()
         }
+    }
+
+    /// Whether either end of `selection` is inside `fold`.
+    private func holds(_ selection: NSRange, _ fold: FoldableRegion) -> Bool {
+        contains(fold.range, strictly: selection.location) || contains(fold.range, strictly: NSMaxRange(selection))
+    }
+
+    /// The collapsed parts that show, leaving out those inside another.
+    private var outermostFolds: [FoldableRegion] {
+        folds.filter { fold in
+            !folds.contains { $0.range.length > fold.range.length && NSEqualRanges(NSUnionRange($0.range, fold.range), $0.range) }
+        }
+    }
+
+    /// `selection` with ends that fall inside something collapsed moved to its edge, so a
+    /// collapsed part is passed over in one step, and selected whole, like a character.
+    func selectionAroundFolds(_ selection: NSRange, from previous: NSRange) -> NSRange {
+        var start = selection.location
+        var end = NSMaxRange(selection)
+        for fold in outermostFolds {
+            let range = fold.range
+            if selection.length == 0 {
+                guard contains(range, strictly: start) else { continue }
+                start = start > previous.location ? NSMaxRange(range) : range.location
+                end = start
+                break
+            }
+            if contains(range, strictly: start) {
+                // Growing takes in all of it; shrinking leaves all of it.
+                start = selection.location > previous.location && previous.length > 0 ? NSMaxRange(range) : range.location
+            }
+            if contains(range, strictly: end) {
+                end = NSMaxRange(selection) < NSMaxRange(previous) && previous.length > 0 ? range.location : NSMaxRange(range)
+            }
+        }
+        return NSRange(location: min(start, end), length: max(end - start, 0))
     }
 
     /// Visual elements the selection touches, which show their markup for editing.
@@ -265,6 +325,19 @@ extension SourceTextView {
 
     func setFoldableRegions(_ regions: [FoldableRegion]) {
         foldableRegions = regions
+        // What is collapsed follows the text: a section that grew hides its new text too,
+        // and one that is gone, or is no longer what it was, opens.
+        let selection = selectedRange()
+        let current = folds.compactMap { fold in
+            regions.first { $0.isSamePart(as: fold) }.flatMap { region in
+                // Unless that would hide what is being typed.
+                holds(selection, region) || (region.range.length != fold.range.length && selection.location == NSMaxRange(region.range)) ? nil : region
+            }
+        }
+        if current != folds {
+            folds = current
+            updatePresentation()
+        }
         lineNumberRuler?.needsDisplay = true
     }
 
@@ -316,14 +389,17 @@ extension SourceTextView {
     }
 
     func fold(_ region: FoldableRegion) {
-        guard !folds.contains(where: { NSEqualRanges(NSUnionRange($0.range, region.range), $0.range) }) else { return }
-        // A fold replaces any folds inside it.
-        folds.removeAll { NSEqualRanges(NSUnionRange($0.range, region.range), region.range) }
+        guard !isFolded(region) else { return }
+        // What is collapsed inside it stays so, for when it's expanded again.
         folds.append(region)
         folds.sort { $0.range.location < $1.range.location }
         let selection = selectedRange()
         if contains(region.range, strictly: selection.location) || contains(region.range, strictly: NSMaxRange(selection)) {
+            // Without folds in force, or moving the selection would expand it.
+            let all = folds
+            folds = []
             setSelectedRange(NSRange(location: region.range.location, length: 0))
+            folds = all
         }
         updatePresentation()
     }
@@ -357,14 +433,14 @@ extension SourceTextView {
     /// Unfolds the fold at or around the insertion point.
     func unfoldAtSelection() {
         let location = selectedRange().location
-        guard let fold = folds.first(where: { NSLocationInRange(location, $0.range) || location == NSMaxRange($0.range) }) else {
+        guard let fold = outermostFolds.first(where: { NSLocationInRange(location, $0.range) || location == NSMaxRange($0.range) }) else {
             NSSound.beep()
             return
         }
         unfold(fold)
     }
 
-    /// Collapses every figure and table, outermost first.
+    /// Collapses every figure and table.
     func foldFloats() {
         for region in foldableRegions where region.isFloat {
             fold(region)
@@ -389,8 +465,7 @@ extension SourceTextView {
             NSSound.beep()
             return
         }
-        // Outermost first, so each fold replaces the ones inside it.
-        for region in sections.sorted(by: { $0.range.length > $1.range.length }) {
+        for region in sections {
             fold(region)
         }
     }

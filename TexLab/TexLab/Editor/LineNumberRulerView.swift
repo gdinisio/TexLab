@@ -191,7 +191,7 @@ final class LineNumberRulerView: NSRulerView {
             let line = textView.lineIndex.lineNumber(at: region.range.location)
             let isFolded = textView.isFolded(region)
             guard isFolded || showsAll else { continue }
-            if let existing = controls[line], existing.region.range.length >= region.range.length, !isFolded {
+            if let existing = controls[line], existing.region.range.length >= region.range.length || (existing.isFolded && !isFolded) {
                 continue
             }
             controls[line] = FoldControl(region: region, isFolded: isFolded)

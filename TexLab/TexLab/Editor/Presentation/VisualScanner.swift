@@ -42,8 +42,11 @@ nonisolated struct VisualLabel: Sendable, Equatable {
         case inline(bold: Bool)
         /// A rounded chip for `\ref`, `\cite` and `\label`.
         case chip(systemImage: String)
-        /// The heading of an environment, such as Abstract or Theorem.
-        case environment(centred: Bool, italic: Bool)
+        /// The heading of an environment, such as Abstract, or of a list the document makes, such as
+        /// Contents.
+        case environment(centred: Bool)
+        /// The heading of a theorem-like block: what it is, in `text`, and its title.
+        case block(VisualBlock.Style, title: String?)
         /// What `\maketitle` produces.
         case titleBlock(author: String?)
         /// An `\includegraphics` image, drawn in place.
@@ -62,9 +65,9 @@ nonisolated struct VisualLabel: Sendable, Equatable {
 
     var fillsLine: Bool {
         switch kind {
-        case .environment(let centred, _): centred
+        case .environment(let centred): centred
         case .titleBlock, .picture, .preview: true
-        case .inline, .chip, .inclusion: false
+        case .inline, .chip, .inclusion, .block: false
         }
     }
 }
@@ -105,10 +108,6 @@ nonisolated enum VisualScanner {
         "underline": .underline, "uline": .underline, "sout": .strikethrough,
     ]
 
-    static let theoremEnvironments: Set<String> = [
-        "theorem", "lemma", "corollary", "proposition", "definition", "remark", "example",
-        "conjecture", "claim", "fact", "note", "exercise", "problem", "solution", "notation", "assumption",
-    ]
     static let listEnvironments: Set<String> = ["itemize", "enumerate", "description"]
     /// Environments whose markers are simply hidden.
     static let plainEnvironments: Set<String> = ["quote", "quotation", "verse", "center", "flushleft", "flushright"]
@@ -143,6 +142,19 @@ nonisolated enum VisualScanner {
     static func bodyStart(in string: NSString) -> Int {
         let begin = string.range(of: "\\begin{document}")
         return begin.location == NSNotFound ? 0 : NSMaxRange(begin)
+    }
+
+    /// The headings in `range`, for the space around them: each one's line and level.
+    static func headingLines(in string: NSString, range: NSRange) -> [(line: NSRange, level: Int)] {
+        let start = max(bodyStart(in: string), range.location)
+        guard start < NSMaxRange(range) else { return [] }
+        let body = NSRange(location: start, length: NSMaxRange(range) - start)
+        return headingPattern.matches(in: string as String, range: body).compactMap { match in
+            guard !isEscaped(match.range.location, in: string),
+                  !VisualBlockScanner.isCommentedOut(match.range.location, in: string),
+                  let level = FoldScanner.sectionLevels[string.substring(with: match.range(at: 1))] else { return nil }
+            return (string.lineRange(for: match.range), level)
+        }
     }
 
     // MARK: - Scanning
@@ -266,13 +278,13 @@ nonisolated enum VisualScanner {
             let label: VisualLabel
             switch string.substring(with: match.range(at: 1)) {
             case "tableofcontents":
-                label = VisualLabel(range: match.range, text: String(localized: "Contents"), kind: .environment(centred: false, italic: false))
+                label = VisualLabel(range: match.range, text: String(localized: "Contents"), kind: .environment(centred: false))
             case "listoffigures":
-                label = VisualLabel(range: match.range, text: String(localized: "List of Figures"), kind: .environment(centred: false, italic: false))
+                label = VisualLabel(range: match.range, text: String(localized: "List of Figures"), kind: .environment(centred: false))
             case "listoftables":
-                label = VisualLabel(range: match.range, text: String(localized: "List of Tables"), kind: .environment(centred: false, italic: false))
+                label = VisualLabel(range: match.range, text: String(localized: "List of Tables"), kind: .environment(centred: false))
             case "printbibliography":
-                label = VisualLabel(range: match.range, text: String(localized: "References"), kind: .environment(centred: false, italic: false))
+                label = VisualLabel(range: match.range, text: String(localized: "References"), kind: .environment(centred: false))
             case "appendix":
                 label = VisualLabel(range: match.range, text: String(localized: "Appendix"), kind: .chip(systemImage: "paperclip"))
             default:
@@ -282,7 +294,7 @@ nonisolated enum VisualScanner {
         }
         for match in bibliographyPattern.matches(in: string as String, range: range) where !exclusions.overlaps(match.range) && !isEscaped(match.range.location, in: string) {
             if string.substring(with: match.range(at: 1)) == "bibliography" {
-                let label = VisualLabel(range: match.range, text: String(localized: "References"), kind: .environment(centred: false, italic: false))
+                let label = VisualLabel(range: match.range, text: String(localized: "References"), kind: .environment(centred: false))
                 elements.append(VisualElement(range: match.range, label: label))
             } else {
                 // The style only matters to BibTeX.
@@ -337,6 +349,7 @@ nonisolated enum VisualScanner {
     private static func structure(in string: NSString, range: NSRange, exclusions: Exclusions) -> [VisualElement] {
         var elements: [VisualElement] = []
         var lists: [OpenList] = []
+        let catalog = TheoremCatalog(string)
 
         for match in structurePattern.matches(in: string as String, range: range) {
             let command = match.range
@@ -384,36 +397,30 @@ nonisolated enum VisualScanner {
                 elements.append(hiddenLine(for: command, in: string))
             } else if base == "abstract" {
                 if isBegin {
-                    let label = VisualLabel(range: command, text: String(localized: "Abstract"), kind: .environment(centred: true, italic: false))
+                    let label = VisualLabel(range: command, text: String(localized: "Abstract"), kind: .environment(centred: true))
                     elements.append(VisualElement(range: command, label: label))
                 } else {
                     elements.append(hiddenLine(for: command, in: string))
                 }
-            } else if base == "proof" {
+            } else if let entry = catalog.entry(for: name) {
                 if isBegin {
                     var labelRange = command
-                    var text = String(localized: "Proof.")
+                    var text = entry.title
+                    var title: String?
                     if let optional = optionalArgument(at: NSMaxRange(command), in: string) {
-                        text = OutlineParser.cleanTitle(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2))) + "."
+                        title = OutlineParser.cleanTitle(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2)))
                         labelRange = NSRange(location: command.location, length: NSMaxRange(optional) - command.location)
                     }
-                    let label = VisualLabel(range: labelRange, text: text, kind: .environment(centred: false, italic: true))
+                    if entry.style == .proof, let proof = title {
+                        // \begin{proof}[Proof of the lemma] replaces the word.
+                        text = proof
+                        title = nil
+                    }
+                    let label = VisualLabel(range: labelRange, text: text, kind: .block(entry.style, title: title))
                     elements.append(VisualElement(range: labelRange, label: label))
-                } else {
+                } else if entry.style == .proof {
                     let label = VisualLabel(range: command, text: "∎", kind: .inline(bold: false))
                     elements.append(VisualElement(range: command, label: label))
-                }
-            } else if theoremEnvironments.contains(base) {
-                if isBegin {
-                    var labelRange = command
-                    var text = base.prefix(1).uppercased() + base.dropFirst()
-                    if let optional = optionalArgument(at: NSMaxRange(command), in: string) {
-                        let title = OutlineParser.cleanTitle(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2)))
-                        text += " (\(title))"
-                        labelRange = NSRange(location: command.location, length: NSMaxRange(optional) - command.location)
-                    }
-                    let label = VisualLabel(range: labelRange, text: text + ".", kind: .environment(centred: false, italic: false))
-                    elements.append(VisualElement(range: labelRange, label: label))
                 } else {
                     elements.append(hiddenLine(for: command, in: string))
                 }

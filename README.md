@@ -106,7 +106,11 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   - `\section{…}` and the other headings show as large bold titles, `\title` and
     `\author` as a title block, and `\maketitle` as the title and author centred.
   - `\begin{abstract}` shows a centred Abstract heading; theorem-like environments
-    (theorem, lemma, definition, …) show "Theorem (title)."; proofs show "Proof." and ∎.
+    have a coloured bar beside their indented text and a heading with their title: indigo
+    for results, blue for definitions, green for examples, orange for exercises, grey for
+    remarks, and a quieter one for proofs, which end with ∎. The usual names and short
+    forms (`thm`, `defn`, …) are known, and so are those the file defines with
+    `\newtheorem` or `\declaretheorem`.
   - Lists show bullets (•, –, ∗, ·) and numbers (1., (a), i., A.) in place of `\item`,
     with the `\begin{itemize}` lines hidden; quote and center markers are hidden too.
   - `\emph`, `\textbf`, `\textit`, `\texttt`, `\textsc`, `\textsf`, `\textrm`,
@@ -510,6 +514,10 @@ TexLab/TexLab/
   Snippet placeholders (`SourceTextView+Placeholders`) are positions kept in step with
   each edit, like the folds, never characters in the text, so a placeholder can't be
   saved or typeset by mistake.
+- **Pictures in the text** — `Artwork` draws every formula, drawing and PDF figure as the
+  vector page it is, never through a cached bitmap, and the layout manager places them on
+  whole pixels. `VisualBlockScanner` finds the theorem-like blocks, whose paragraphs
+  `SyntaxHighlighter` indents and spaces and whose bars the layout manager draws.
 - **Live preview in the editor** — `MathScanner`, `VisualScanner` and `FoldScanner` (in
   `Editor/Presentation/`) find formulas and foldable environments after each pause in
   typing. `PresentationLayoutManager` shows a range as a drawing without touching the

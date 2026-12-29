@@ -121,6 +121,7 @@ struct SyntaxTheme {
     /// well beside `font`.
     let markupFont: NSFont
     let isVisual: Bool
+    private let typeface: VisualTypeface
     /// The code font as configured: a family name, or empty for SF Mono.
     let codeFontName: String
     let paragraphStyle: NSParagraphStyle
@@ -129,20 +130,13 @@ struct SyntaxTheme {
     init(configuration: EditorConfiguration) {
         let codeSize = CGFloat(AppSettings.clampedFontSize(configuration.fontSize))
         isVisual = configuration.isVisual
+        typeface = configuration.visualTypeface
         codeFontName = configuration.fontName
         let visualSize = CGFloat(AppSettings.clampedFontSize(configuration.visualFontSize))
 
         if isVisual {
             let proseSize = visualSize
-            switch configuration.visualTypeface {
-            case .serif:
-                let system = NSFont.systemFont(ofSize: proseSize).fontDescriptor
-                font = NSFont(descriptor: system.withDesign(.serif) ?? system, size: proseSize) ?? .systemFont(ofSize: proseSize)
-            case .sans:
-                font = .systemFont(ofSize: proseSize)
-            case .code:
-                font = Self.codeFont(named: configuration.fontName, size: proseSize)
-            }
+            font = Self.proseFont(configuration.visualTypeface, codeFontName: configuration.fontName, size: proseSize, weight: .regular)
             // Markup is set a little smaller than the text, as code often is in prose.
             markupFont = Self.codeFont(named: configuration.fontName, size: (proseSize * 0.86).rounded())
         } else {
@@ -167,6 +161,35 @@ struct SyntaxTheme {
         }
         self.colors = colors
     }
+
+    /// The Visual editor's typeface at a size and weight.
+    private static func proseFont(_ typeface: VisualTypeface, codeFontName: String, size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let system = NSFont.systemFont(ofSize: size, weight: weight)
+        switch typeface {
+        case .serif:
+            guard let descriptor = system.fontDescriptor.withDesign(.serif) else { return system }
+            return NSFont(descriptor: descriptor, size: size) ?? system
+        case .sans:
+            return system
+        case .code:
+            let code = codeFont(named: codeFontName, size: size)
+            guard weight != .regular else { return code }
+            return NSFont(descriptor: code.fontDescriptor.withSymbolicTraits(.bold), size: size) ?? code
+        }
+    }
+
+    /// The typeface of the text at `scale` times its size, for headings and the title.
+    func proseFont(scale: CGFloat, weight: NSFont.Weight) -> NSFont {
+        Self.proseFont(typeface, codeFontName: codeFontName, size: (font.pointSize * scale).rounded(), weight: weight)
+    }
+
+    /// The height of a line of text, with the line spacing.
+    var lineHeight: CGFloat {
+        ceil(font.ascender - font.descender + font.leading) * max(paragraphStyle.lineHeightMultiple, 1)
+    }
+
+    /// How far a theorem-like block's text is indented, for the bar beside it.
+    static let blockIndent: CGFloat = 16
 
     /// The chosen code font, or SF Mono when it isn't installed.
     static func codeFont(named name: String, size: CGFloat) -> NSFont {
@@ -205,6 +228,8 @@ final class SyntaxHighlighter {
     /// the live preview.
     var stylesFormatting = false
     private var styledFonts: [String: NSFont] = [:]
+    /// The theorem-like blocks of the text, in the Visual editor.
+    private(set) var blocks: [VisualBlock] = []
     /// The code font's name, for `\texttt` in the Visual editor.
     private var codeFontName: String {
         theme.codeFontName
@@ -218,6 +243,7 @@ final class SyntaxHighlighter {
     func highlightAll(_ storage: NSTextStorage) {
         let range = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
+        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
         apply(to: storage, in: range)
         storage.endEditing()
     }
@@ -226,7 +252,14 @@ final class SyntaxHighlighter {
     /// character change has been processed.
     func highlight(_ storage: NSTextStorage, editedRange: NSRange) {
         let region = Self.region(in: storage.mutableString, around: editedRange)
+        let previous = blocks
+        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
         apply(to: storage, in: region)
+        // Opening or closing a block changes the layout of text the edit didn't touch.
+        let changed = previous.filter { !blocks.contains($0) } + blocks.filter { !previous.contains($0) }
+        for block in changed {
+            styleParagraphs(of: storage, in: block.range)
+        }
     }
 
     private func apply(to storage: NSTextStorage, in region: NSRange) {
@@ -267,6 +300,57 @@ final class SyntaxHighlighter {
         }
         if stylesFormatting {
             applyFormatting(to: storage, in: region, scan: scan)
+            styleParagraphs(of: storage, in: region)
+        }
+    }
+
+    // MARK: - Paragraphs
+
+    /// Keeps the blocks in step with an edit until the text is coloured again.
+    func textWillChange(editedRange: NSRange, changeInLength delta: Int) {
+        blocks = blocks.map { $0.adjusted(editedRange: editedRange, changeInLength: delta) }
+    }
+
+    /// Lays out the paragraphs in `range`: space around headings, and theorem-like blocks
+    /// indented beside their bar with space around them.
+    private func styleParagraphs(of storage: NSTextStorage, in range: NSRange) {
+        let string = storage.mutableString
+        let location = min(range.location, string.length)
+        let lines = string.lineRange(for: NSRange(location: location, length: min(range.length, string.length - location)))
+        guard lines.length > 0 else { return }
+        let lineHeight = theme.lineHeight
+        storage.addAttribute(.paragraphStyle, value: theme.paragraphStyle, range: lines)
+
+        func change(_ range: NSRange, _ body: (NSMutableParagraphStyle) -> Void) {
+            let affected = NSIntersectionRange(range, lines)
+            guard affected.length > 0 else { return }
+            let current = storage.attribute(.paragraphStyle, at: affected.location, effectiveRange: nil) as? NSParagraphStyle
+            guard let style = (current ?? theme.paragraphStyle).mutableCopy() as? NSMutableParagraphStyle else { return }
+            body(style)
+            storage.addAttribute(.paragraphStyle, value: style, range: affected)
+        }
+
+        for block in blocks where NSIntersectionRange(block.range, lines).length > 0 {
+            let indent = CGFloat(block.depth + 1) * SyntaxTheme.blockIndent
+            let whole = string.lineRange(for: block.range)
+            change(whole) { style in
+                style.firstLineHeadIndent = indent
+                style.headIndent = indent
+                style.paragraphSpacingBefore = 0
+                style.paragraphSpacing = 0
+            }
+            change(string.lineRange(for: NSRange(location: block.range.location, length: 0))) { style in
+                style.paragraphSpacingBefore = (lineHeight * 0.3).rounded()
+            }
+            change(string.lineRange(for: NSRange(location: max(NSMaxRange(block.range) - 1, block.range.location), length: 0))) { style in
+                style.paragraphSpacing = (lineHeight * 0.45).rounded()
+            }
+        }
+        for heading in VisualScanner.headingLines(in: string, range: lines) where heading.level <= 4 {
+            change(heading.line) { style in
+                style.paragraphSpacingBefore = (lineHeight * (heading.level <= 2 ? 0.7 : 0.45)).rounded()
+                style.paragraphSpacing = (lineHeight * 0.25).rounded()
+            }
         }
     }
 
@@ -282,9 +366,9 @@ final class SyntaxHighlighter {
             case .plain:
                 break
             case .heading(let level):
-                storage.addAttributes([.font: roleFont(size: Self.headingScale(level), weight: .bold), .foregroundColor: NSColor.labelColor], range: content)
+                storage.addAttributes([.font: roleFont(size: Self.headingScale(level), weight: .semibold), .foregroundColor: NSColor.labelColor], range: content)
             case .title:
-                storage.addAttributes([.font: roleFont(size: 1.6, weight: .bold), .foregroundColor: NSColor.labelColor], range: content)
+                storage.addAttributes([.font: roleFont(size: Self.titleScale, weight: .semibold), .foregroundColor: NSColor.labelColor], range: content)
             case .author:
                 storage.addAttributes([.font: roleFont(size: 1.1, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor], range: content)
             case .link:
@@ -309,9 +393,12 @@ final class SyntaxHighlighter {
         }
     }
 
-    /// Heading sizes relative to the editor font, from `\part` down to `\subparagraph`.
+    /// The size of the document's title relative to the text.
+    static let titleScale: CGFloat = 1.6
+
+    /// Heading sizes relative to the text, a little larger than it as in print, from `\part` down to `\subparagraph`.
     static func headingScale(_ level: Int) -> CGFloat {
-        [1.8, 1.65, 1.4, 1.2, 1.08, 1, 1][min(max(level, 0), 6)]
+        [1.6, 1.45, 1.25, 1.12, 1, 1, 1][min(max(level, 0), 6)]
     }
 
     /// The text typeface at `size` times the text size, for headings and the title.
@@ -320,10 +407,7 @@ final class SyntaxHighlighter {
         if let cached = styledFonts[key] {
             return cached
         }
-        let pointSize = (theme.font.pointSize * size).rounded()
-        let traits: NSFontDescriptor.SymbolicTraits = weight == .bold ? .bold : []
-        let font = NSFont(descriptor: theme.font.fontDescriptor.withSymbolicTraits(traits), size: pointSize)
-            ?? NSFont.systemFont(ofSize: pointSize, weight: weight)
+        let font = theme.proseFont(scale: size, weight: weight)
         styledFonts[key] = font
         return font
     }

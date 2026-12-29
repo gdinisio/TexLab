@@ -13,6 +13,9 @@ final class MathImage {
     /// Size in PDF points for 10 pt text.
     let size: CGSize
     let depth: CGFloat
+    /// The margin the renderer leaves around the formula, in PDF points, which holds
+    /// strokes that reach past its box. The text is set as if it weren't there.
+    static let border: CGFloat = 1
 
     init?(_ rendered: RenderedMath) {
         guard let image = NSImage(data: rendered.pdfData) else { return nil }
@@ -47,20 +50,26 @@ final class Replacement {
     let descent: CGFloat
     /// Centred on its own line, like display math in the PDF.
     let fillsLine: Bool
+    /// How far the drawing reaches outside `size` on every side.
+    let bleed: CGFloat
+    /// Space kept above and below it on its line.
+    let margin: CGFloat
     /// Distinguishes replacements that look different, for updating only what changed.
     let identity: String
 
-    init(range: NSRange, kind: Kind, size: CGSize, descent: CGFloat, fillsLine: Bool, identity: String) {
+    init(range: NSRange, kind: Kind, size: CGSize, descent: CGFloat, fillsLine: Bool, bleed: CGFloat = 0, margin: CGFloat = 2, identity: String) {
         self.range = range
         self.kind = kind
         self.size = size
         self.descent = descent
         self.fillsLine = fillsLine
+        self.bleed = bleed
+        self.margin = margin
         self.identity = identity
     }
 
     func movingBy(_ delta: Int) -> Replacement {
-        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, identity: identity)
+        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, identity: identity)
     }
 
     /// Draws the replacement in `rect` (flipped view coordinates).
@@ -71,7 +80,7 @@ final class Replacement {
                 // Drawings and tables keep their colours, on paper so they read in Dark Mode.
                 RenderedPaper.draw(math.image, in: rect)
             } else {
-                Self.drawTinted(math.image, in: rect)
+                Self.drawTinted(math.image, in: rect.insetBy(dx: -bleed, dy: -bleed))
             }
         case .fold(let region, let thumbnail):
             FoldChip.draw(region, thumbnail: thumbnail, in: rect, font: font)
@@ -82,12 +91,17 @@ final class Replacement {
         }
     }
 
-    /// Draws black-on-clear artwork in the text colour, so formulas follow Dark Mode.
+    /// Draws black-on-clear artwork in the text colour, so formulas follow Dark Mode. On a
+    /// light background it's black already, and is drawn as it is.
     static func drawTinted(_ image: NSImage, in rect: NSRect, color: NSColor = .textColor) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        guard NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua else {
+            Artwork.draw(image, in: rect)
+            return
+        }
         context.saveGState()
         context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
-        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        Artwork.draw(image, in: rect)
         color.setFill()
         rect.fill(using: .sourceAtop)
         context.endTransparencyLayer()
@@ -126,7 +140,7 @@ enum RenderedPaper {
         NSColor.separatorColor.setStroke()
         paper.lineWidth = 0.5
         paper.stroke()
-        image.draw(in: rect.insetBy(dx: padding, dy: padding), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        Artwork.draw(image, in: rect.insetBy(dx: padding, dy: padding))
     }
 }
 
@@ -148,22 +162,22 @@ enum FoldChip {
         return text
     }
 
-    /// The chip's size for a line of `lineHeight`.
-    static func size(for region: FoldableRegion, thumbnail: NSImage?, font: NSFont, lineHeight: CGFloat) -> CGSize {
+    /// The chip's size for a line of `lineHeight`, never wider than the text; a longer
+    /// summary is cut short.
+    static func size(for region: FoldableRegion, thumbnail: NSImage?, font: NSFont, lineHeight: CGFloat, availableWidth: CGFloat) -> CGSize {
         let textWidth = ceil(attributedSummary(for: region, font: font).size().width)
         let iconWidth = font.pointSize + 4
         var width = padding + iconWidth + textWidth + padding
         var height = lineHeight
         if let thumbnail {
-            let size = thumbnailSize(for: thumbnail, lineHeight: lineHeight)
+            let size = thumbnailSize(for: thumbnail, maxHeight: lineHeight * 3.5)
             width += size.width + padding
             height = max(height, size.height + 2 * padding)
         }
-        return CGSize(width: width, height: height)
+        return CGSize(width: min(width, availableWidth), height: height)
     }
 
-    static func thumbnailSize(for image: NSImage, lineHeight: CGFloat) -> CGSize {
-        let maxHeight = lineHeight * 3.5
+    static func thumbnailSize(for image: NSImage, maxHeight: CGFloat) -> CGSize {
         guard image.size.width > 0, image.size.height > 0 else { return .zero }
         let scale = min(maxHeight / image.size.height, thumbnailMaxWidth / image.size.width)
         return CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -179,11 +193,11 @@ enum FoldChip {
 
         var x = rect.minX + padding
         if let thumbnail {
-            let size = thumbnailSize(for: thumbnail, lineHeight: rect.height)
+            let size = thumbnailSize(for: thumbnail, maxHeight: rect.height - 2 * padding)
             let imageRect = NSRect(x: x, y: rect.midY - size.height / 2, width: size.width, height: size.height)
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: imageRect, xRadius: 3, yRadius: 3).addClip()
-            thumbnail.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            Artwork.draw(thumbnail, in: imageRect)
             NSGraphicsContext.restoreGraphicsState()
             x += size.width + padding
         }
@@ -194,7 +208,7 @@ enum FoldChip {
                 .applying(NSImage.SymbolConfiguration(paletteColors: [.secondaryLabelColor]))) {
             let symbolSize = symbol.size
             let symbolRect = NSRect(x: x + (iconSize - symbolSize.width) / 2, y: rect.midY - symbolSize.height / 2, width: symbolSize.width, height: symbolSize.height)
-            symbol.draw(in: symbolRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            symbol.draw(in: Artwork.aligned(symbolRect), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
         x += iconSize + 4
 
@@ -415,14 +429,20 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         let anchored = replacements(anchoredIn: characters).filter { !$0.isHidden }
         guard !anchored.isEmpty else { return false }
 
-        let padding: CGFloat = 2
-        var ascent = baselineOffset.pointee
-        var descent = lineFragmentRect.pointee.height - ascent
-        for replacement in anchored {
-            ascent = max(ascent, replacement.size.height - replacement.descent + padding)
-            descent = max(descent, replacement.descent + padding)
+        // Space after the paragraph is part of its last line, and stays below the drawing.
+        var spacing: CGFloat = 0
+        if characters.length > 0, let storage = textStorage, NSMaxRange(characters) <= storage.length,
+           storage.mutableString.character(at: NSMaxRange(characters) - 1) == Char.newline,
+           let style = storage.attribute(.paragraphStyle, at: characters.location, effectiveRange: nil) as? NSParagraphStyle {
+            spacing = style.paragraphSpacing
         }
-        let height = ascent + descent
+        var ascent = baselineOffset.pointee
+        var descent = max(lineFragmentRect.pointee.height - ascent - spacing, 0)
+        for replacement in anchored {
+            ascent = max(ascent, replacement.size.height - replacement.descent + replacement.margin)
+            descent = max(descent, replacement.descent + replacement.margin)
+        }
+        let height = ascent + descent + spacing
         guard height > lineFragmentRect.pointee.height + 0.5 else { return false }
         lineFragmentRect.pointee.size.height = height
         lineFragmentUsedRect.pointee.size.height = max(lineFragmentUsedRect.pointee.height, height)
@@ -431,6 +451,41 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
     }
 
     // MARK: - Drawing
+
+    /// The theorem-like blocks to set off with a bar.
+    var blocks: () -> [VisualBlock] = { [] }
+
+    /// Where `value` falls on a whole pixel of the window's screen.
+    private func pixelAligned(_ value: CGFloat) -> CGFloat {
+        let scale = max(textContainers.first?.textView?.window?.backingScaleFactor ?? 2, 1)
+        return (value * scale).rounded() / scale
+    }
+
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let textContainer = textContainers.first, let storage = textStorage else { return }
+        let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        for block in blocks() where NSIntersectionRange(block.range, characters).length > 0 && NSMaxRange(block.range) <= storage.length {
+            // Collapsed, or inside something collapsed.
+            if let replacement = replacement(containing: block.range.location), case .fold = replacement.kind { continue }
+            let first = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: block.range.location), effectiveRange: nil)
+            // The last line may be inside a formula or a collapsed part, drawn at its start.
+            var lastCharacter = NSMaxRange(block.range) - 1
+            if let replacement = replacement(containing: lastCharacter) {
+                lastCharacter = max(replacement.range.location, block.range.location)
+            }
+            let last = lineFragmentRect(forGlyphAt: glyphIndexForCharacter(at: lastCharacter), effectiveRange: nil)
+            let firstStyle = storage.attribute(.paragraphStyle, at: block.range.location, effectiveRange: nil) as? NSParagraphStyle
+            let lastStyle = storage.attribute(.paragraphStyle, at: lastCharacter, effectiveRange: nil) as? NSParagraphStyle
+            let top = pixelAligned(origin.y + first.minY + (block.range.location > 0 ? firstStyle?.paragraphSpacingBefore ?? 0 : 0) + 3)
+            let bottom = pixelAligned(origin.y + last.maxY - (lastStyle?.paragraphSpacing ?? 0) + 1)
+            guard bottom > top else { continue }
+            let width: CGFloat = block.style == .proof ? 2 : 3
+            let x = pixelAligned(origin.x + textContainer.lineFragmentPadding + CGFloat(block.depth) * SyntaxTheme.blockIndent)
+            BlockPalette.color(for: block.style).setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: top, width: width, height: bottom - top), xRadius: width / 2, yRadius: width / 2).fill()
+        }
+    }
 
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
@@ -456,9 +511,11 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                 usable -= 2 * padding
                 x = max(fragment.minX + padding + (usable - replacement.size.width) / 2, box.minX)
             }
+            // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
+            // the baseline of the text around them.
             let rect = NSRect(
-                x: origin.x + x,
-                y: origin.y + baseline - (replacement.size.height - replacement.descent),
+                x: pixelAligned(origin.x + x),
+                y: pixelAligned(origin.y + baseline) - (replacement.size.height - replacement.descent),
                 width: replacement.size.width,
                 height: replacement.size.height
             )
