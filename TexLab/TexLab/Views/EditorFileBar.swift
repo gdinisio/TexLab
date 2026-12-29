@@ -8,8 +8,9 @@ import Foundation
 import SwiftUI
 
 /// The bar above the editor, like Xcode's jump bar: Go Back and Go Forward through the
-/// files shown, the file the editor shows with a menu of the window's open documents, and
-/// a way back to the main file from a chapter.
+/// files shown, the file the editor shows with a menu of the window's open documents,
+/// the button that shows or hides the preamble, and a way back to the main file from a
+/// chapter.
 struct EditorFileBar: View {
     var session: DocumentSession
 
@@ -49,6 +50,19 @@ struct EditorFileBar: View {
             .help("The file the editor shows. Click for the other files open in this window.")
 
             Spacer(minLength: 8)
+
+            if let state = session.preambleState, !session.showsBibliographyEditor {
+                Button {
+                    session.editor.togglePreamble()
+                } label: {
+                    Label(state == .collapsed ? "Show Preamble" : "Hide Preamble", systemImage: "gearshape")
+                        .labelStyle(.titleAndIcon)
+                }
+                .fixedSize()
+                .help(state == .collapsed
+                    ? "Show the packages and settings before the document's text"
+                    : "Hide the packages and settings, so the document's text comes first")
+            }
 
             if let main = session.project?.mainFile, !session.isMainFile {
                 Button {

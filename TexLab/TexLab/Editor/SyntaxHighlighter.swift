@@ -230,6 +230,8 @@ final class SyntaxHighlighter {
     private var styledFonts: [String: NSFont] = [:]
     /// The theorem-like blocks of the text, in the Visual editor.
     private(set) var blocks: [VisualBlock] = []
+    /// The centred, trailing and quoted paragraphs of the text, in the Visual editor.
+    private var alignments: [VisualAlignment] = []
     /// The code font's name, for `\texttt` in the Visual editor.
     private var codeFontName: String {
         theme.codeFontName
@@ -243,7 +245,7 @@ final class SyntaxHighlighter {
     func highlightAll(_ storage: NSTextStorage) {
         let range = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
+        scanParagraphs(of: storage)
         apply(to: storage, in: range)
         storage.endEditing()
     }
@@ -253,13 +255,20 @@ final class SyntaxHighlighter {
     func highlight(_ storage: NSTextStorage, editedRange: NSRange) {
         let region = Self.region(in: storage.mutableString, around: editedRange)
         let previous = blocks
-        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
+        let previousAlignments = alignments
+        scanParagraphs(of: storage)
         apply(to: storage, in: region)
         // Opening or closing a block changes the layout of text the edit didn't touch.
         let changed = previous.filter { !blocks.contains($0) } + blocks.filter { !previous.contains($0) }
-        for block in changed {
-            styleParagraphs(of: storage, in: block.range)
+        let realigned = previousAlignments.filter { !alignments.contains($0) } + alignments.filter { !previousAlignments.contains($0) }
+        for range in changed.map(\.range) + realigned.map(\.range) {
+            styleParagraphs(of: storage, in: range)
         }
+    }
+
+    private func scanParagraphs(of storage: NSTextStorage) {
+        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
+        alignments = stylesFormatting ? LayoutScanner.alignments(in: storage.mutableString) : []
     }
 
     private func apply(to storage: NSTextStorage, in region: NSRange) {
@@ -309,6 +318,7 @@ final class SyntaxHighlighter {
     /// Keeps the blocks in step with an edit until the text is coloured again.
     func textWillChange(editedRange: NSRange, changeInLength delta: Int) {
         blocks = blocks.map { $0.adjusted(editedRange: editedRange, changeInLength: delta) }
+        alignments = alignments.map { $0.adjusted(editedRange: editedRange, changeInLength: delta) }
     }
 
     /// Lays out the paragraphs in `range`: space around headings, and theorem-like blocks
@@ -346,6 +356,27 @@ final class SyntaxHighlighter {
                 style.paragraphSpacing = (lineHeight * 0.45).rounded()
             }
         }
+        for alignment in alignments where NSIntersectionRange(alignment.range, lines).length > 0 {
+            // Each paragraph keeps the rest of its style: a theorem in a centred part, say.
+            var runs: [NSRange] = []
+            storage.enumerateAttribute(.paragraphStyle, in: NSIntersectionRange(alignment.range, lines)) { _, run, _ in
+                runs.append(run)
+            }
+            for run in runs {
+                change(run) { style in
+                    switch alignment.kind {
+                    case .centred: style.alignment = .center
+                    case .trailing: style.alignment = .right
+                    case .source: style.alignment = .natural
+                    case .quoted:
+                        let indent = (theme.font.pointSize * 2).rounded()
+                        style.firstLineHeadIndent += indent
+                        style.headIndent += indent
+                        style.tailIndent -= indent
+                    }
+                }
+            }
+        }
         for heading in VisualScanner.headingLines(in: string, range: lines) where heading.level <= 4 {
             change(heading.line) { style in
                 style.paragraphSpacingBefore = (lineHeight * (heading.level <= 2 ? 0.7 : 0.45)).rounded()
@@ -378,6 +409,14 @@ final class SyntaxHighlighter {
                 ], range: content)
             case .footnote:
                 storage.addAttributes([.font: roleFont(size: 0.85, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor], range: content)
+            }
+            if let scale = element.scale {
+                storage.enumerateAttribute(.font, in: content) { value, run, _ in
+                    let font = (value as? NSFont) ?? theme.font
+                    let base = font.fontName == theme.markupFont.fontName ? theme.markupFont.pointSize : theme.font.pointSize
+                    let size = (base * CGFloat(scale)).rounded()
+                    storage.addAttribute(.font, value: NSFont(descriptor: font.fontDescriptor, size: size) ?? font, range: run)
+                }
             }
             guard !element.style.isEmpty else { continue }
             storage.enumerateAttribute(.font, in: content) { value, run, _ in

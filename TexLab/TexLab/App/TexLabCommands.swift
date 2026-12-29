@@ -229,9 +229,10 @@ struct TexLabCommands: Commands {
             Button("Fold Sections") {
                 session?.editor.foldSections()
             }
-            Button("Fold Preamble") {
-                session?.editor.foldPreamble()
+            Button(session?.preambleState == .collapsed ? "Show Preamble" : "Hide Preamble") {
+                session?.editor.togglePreamble()
             }
+            .disabled(session?.preambleState == nil)
             Button("Unfold All") {
                 session?.editor.unfoldAll()
             }

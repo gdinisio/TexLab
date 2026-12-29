@@ -55,6 +55,11 @@ final class SourceTextView: NSTextView {
     var foldableRegions: [FoldableRegion] = []
     /// Collapsed environments.
     var folds: [FoldableRegion] = []
+    /// Told when the preamble is collapsed, shown, or no longer there.
+    var preambleStateDidChange: ((PreambleState?) -> Void)?
+    var lastPreambleState: PreambleState?
+    /// The width what spans the text was last fitted to.
+    var lastPresentationWidth: CGFloat = 0
     /// Resolves an `\includegraphics` path for figure thumbnails.
     var resolveImageURL: ((String) -> URL?)?
     var thumbnails: [String: NSImage] = [:]
@@ -208,7 +213,8 @@ final class SourceTextView: NSTextView {
             updatePresentation()
         }
         applyLineWrapping()
-        enclosingScrollView?.rulersVisible = configuration.showsLineNumbers
+        // The gutter stays without line numbers, for the arrows that collapse and expand.
+        lineNumberRuler?.showsNumbers = configuration.showsLineNumbers
         refreshCurrentLineHighlight()
     }
 
@@ -316,6 +322,7 @@ final class SourceTextView: NSTextView {
             }
         }
         lineNumberRuler?.needsDisplay = true
+        presentationWidthMayHaveChanged()
         // Not synchronously: the scroll view can lay out while the text is being laid out,
         // and asking for line geometry then would re-enter the layout manager.
         DispatchQueue.main.async { [weak self] in
@@ -540,7 +547,8 @@ final class SourceTextView: NSTextView {
             }
             // The space around a heading or a block isn't part of its line.
             if !lineRect.isNull, let style = storage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle {
-                let before = paragraph.location > 0 ? style.paragraphSpacingBefore : 0
+                let before = (paragraph.location > 0 ? style.paragraphSpacingBefore : 0)
+                    + (presentationLayoutManager?.skipAbove(paragraph) ?? 0)
                 lineRect.origin.y += before
                 lineRect.size.height = max(lineRect.height - before - style.paragraphSpacing, 1)
             }

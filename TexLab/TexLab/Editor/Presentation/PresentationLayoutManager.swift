@@ -54,10 +54,14 @@ final class Replacement {
     let bleed: CGFloat
     /// Space kept above and below it on its line.
     let margin: CGFloat
+    /// Room it makes between lines, as `\medskip` does.
+    let verticalSpace: CGFloat
+    /// Starts a new line after it, as `\\` does.
+    let breaksLine: Bool
     /// Distinguishes replacements that look different, for updating only what changed.
     let identity: String
 
-    init(range: NSRange, kind: Kind, size: CGSize, descent: CGFloat, fillsLine: Bool, bleed: CGFloat = 0, margin: CGFloat = 2, identity: String) {
+    init(range: NSRange, kind: Kind, size: CGSize, descent: CGFloat, fillsLine: Bool, bleed: CGFloat = 0, margin: CGFloat = 2, verticalSpace: CGFloat = 0, breaksLine: Bool = false, identity: String) {
         self.range = range
         self.kind = kind
         self.size = size
@@ -65,11 +69,13 @@ final class Replacement {
         self.fillsLine = fillsLine
         self.bleed = bleed
         self.margin = margin
+        self.verticalSpace = verticalSpace
+        self.breaksLine = breaksLine
         self.identity = identity
     }
 
     func movingBy(_ delta: Int) -> Replacement {
-        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, identity: identity)
+        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
     }
 
     /// Draws the replacement in `rect` (flipped view coordinates).
@@ -165,6 +171,10 @@ enum FoldChip {
     /// The chip's size for a line of `lineHeight`, never wider than the text; a longer
     /// summary is cut short.
     static func size(for region: FoldableRegion, thumbnail: NSImage?, font: NSFont, lineHeight: CGFloat, availableWidth: CGFloat) -> CGSize {
+        if region.kind == .preamble {
+            // A bar across the text, easy to find at the top of the document.
+            return CGSize(width: max(availableWidth - 2, 0), height: lineHeight + 8)
+        }
         let textWidth = ceil(attributedSummary(for: region, font: font).size().width)
         let iconWidth = font.pointSize + 4
         var width = padding + iconWidth + textWidth + padding
@@ -183,7 +193,63 @@ enum FoldChip {
         return CGSize(width: image.size.width * scale, height: image.size.height * scale)
     }
 
+    /// The collapsed preamble: what it is at the leading edge and Show at the trailing one.
+    private static func drawPreamble(_ region: FoldableRegion, in rect: NSRect, font: NSFont) {
+        let bar = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 2), xRadius: 7, yRadius: 7)
+        NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
+        bar.fill()
+        NSColor.controlAccentColor.withAlphaComponent(0.35).setStroke()
+        bar.lineWidth = 1
+        bar.stroke()
+
+        let size = max(font.pointSize - 1, 10)
+        func symbol(_ name: String, size: CGFloat) -> NSImage? {
+            NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+                    .applying(NSImage.SymbolConfiguration(paletteColors: [.controlAccentColor])))
+        }
+        func draw(_ image: NSImage, atX x: CGFloat) {
+            let frame = NSRect(x: x, y: rect.midY - image.size.height / 2, width: image.size.width, height: image.size.height)
+            image.draw(in: Artwork.aligned(frame), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+
+        let inset: CGFloat = 10
+        var trailing = rect.maxX - inset
+        if let chevron = symbol("chevron.down", size: size - 3) {
+            trailing -= chevron.size.width
+            draw(chevron, atX: trailing)
+            trailing -= 5
+        }
+        let show = NSAttributedString(string: String(localized: "Show"), attributes: [
+            .font: NSFont.systemFont(ofSize: size, weight: .semibold),
+            .foregroundColor: NSColor.controlAccentColor,
+        ])
+        trailing -= show.size().width
+        show.draw(at: NSPoint(x: trailing, y: rect.midY - show.size().height / 2))
+
+        var x = rect.minX + inset
+        if let gear = symbol("gearshape.fill", size: size - 1) {
+            draw(gear, atX: x)
+            x += gear.size.width + 6
+        }
+        let title = NSMutableAttributedString(string: region.summary, attributes: [
+            .font: NSFont.systemFont(ofSize: size, weight: .semibold),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        title.append(NSAttributedString(string: "  " + String(localized: "\(region.lineCount) lines"), attributes: [
+            .font: NSFont.systemFont(ofSize: size - 1),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ]))
+        let height = title.size().height
+        title.draw(with: NSRect(x: x, y: rect.midY - height / 2, width: max(trailing - 8 - x, 0), height: height),
+                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
     static func draw(_ region: FoldableRegion, thumbnail: NSImage?, in rect: NSRect, font: NSFont) {
+        if region.kind == .preamble {
+            drawPreamble(region, in: rect, font: font)
+            return
+        }
         let chip = NSBezierPath(roundedRect: rect.insetBy(dx: 0, dy: 1), xRadius: 6, yRadius: 6)
         NSColor.labelColor.withAlphaComponent(0.07).setFill()
         chip.fill()
@@ -396,7 +462,8 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         forControlCharacterAt charIndex: Int
     ) -> NSLayoutManager.ControlCharacterAction {
         guard let replacement = replacement(containing: charIndex) else { return action }
-        return charIndex == replacement.range.location && !replacement.isHidden ? .whitespace : .zeroAdvancement
+        guard charIndex == replacement.range.location, !replacement.isHidden else { return .zeroAdvancement }
+        return replacement.breaksLine ? .lineBreak : .whitespace
     }
 
     func layoutManager(
@@ -436,18 +503,64 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
            let style = storage.attribute(.paragraphStyle, at: characters.location, effectiveRange: nil) as? NSParagraphStyle {
             spacing = style.paragraphSpacing
         }
+        // Skips such as \medskip make room above the line they start, or below the one they
+        // end. On a line of their own they are all there is of it, however small.
+        var above: CGFloat = 0
+        var below: CGFloat = 0
+        for replacement in anchored where replacement.verticalSpace > 0 {
+            if isEmptySpace(from: characters.location, to: replacement.range.location) {
+                above += replacement.verticalSpace
+            } else {
+                below += replacement.verticalSpace
+            }
+        }
+        if above > 0, isEmptySpace(from: characters.location, to: NSMaxRange(characters)) {
+            let height = max(above, 1) + spacing
+            lineFragmentRect.pointee.size.height = height
+            lineFragmentUsedRect.pointee.size.height = height
+            baselineOffset.pointee = min(baselineOffset.pointee, above)
+            return true
+        }
         var ascent = baselineOffset.pointee
         var descent = max(lineFragmentRect.pointee.height - ascent - spacing, 0)
-        for replacement in anchored {
+        for replacement in anchored where replacement.size.height > 0 {
             ascent = max(ascent, replacement.size.height - replacement.descent + replacement.margin)
             descent = max(descent, replacement.descent + replacement.margin)
         }
+        ascent += above
+        descent += below
         let height = ascent + descent + spacing
         guard height > lineFragmentRect.pointee.height + 0.5 else { return false }
         lineFragmentRect.pointee.size.height = height
         lineFragmentUsedRect.pointee.size.height = max(lineFragmentUsedRect.pointee.height, height)
         baselineOffset.pointee = ascent
         return true
+    }
+
+    /// Whether nothing in the characters from `start` to `end` shows: they are spaces, hidden
+    /// markup or skips.
+    private func isEmptySpace(from start: Int, to end: Int) -> Bool {
+        guard let string = textStorage?.mutableString else { return true }
+        var index = start
+        while index < min(end, string.length) {
+            if let replacement = replacement(containing: index) {
+                guard replacement.isHidden || replacement.verticalSpace > 0 else { return false }
+                index = NSMaxRange(replacement.range)
+            } else {
+                guard Char.isWhitespace(string.character(at: index)) else { return false }
+                index += 1
+            }
+        }
+        return true
+    }
+
+    /// The room skips make at the start of `paragraph`, above its first line of text.
+    func skipAbove(_ paragraph: NSRange) -> CGFloat {
+        guard !isEmptySpace(from: paragraph.location, to: NSMaxRange(paragraph)) else { return 0 }
+        return replacements(anchoredIn: paragraph).reduce(0) { total, replacement in
+            replacement.verticalSpace > 0 && isEmptySpace(from: paragraph.location, to: replacement.range.location)
+                ? total + replacement.verticalSpace : total
+        }
     }
 
     // MARK: - Drawing

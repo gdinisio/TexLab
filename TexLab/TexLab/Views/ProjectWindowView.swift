@@ -110,7 +110,7 @@ struct ProjectWindowView: View {
 
     private var editorColumn: some View {
         VStack(spacing: 0) {
-            if session.project != nil || session.documents.count > 1 {
+            if session.project != nil || session.documents.count > 1 || session.preambleState != nil {
                 EditorFileBar(session: session)
             }
             ZStack {

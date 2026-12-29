@@ -57,6 +57,10 @@ nonisolated struct VisualLabel: Sendable, Equatable {
         /// What an included file shows: its picture, or its drawing or table typeset on a
         /// piece of paper, with the text — its caption — beneath.
         case preview(systemImage: String, onPaper: Bool)
+        /// The room a layout command such as `\medskip` or `\quad` makes.
+        case space(VisualSpace)
+        /// A line drawn by `\rule` or `\hrule`.
+        case rule(width: VisualLength, height: Double)
     }
 
     var range: NSRange
@@ -67,7 +71,7 @@ nonisolated struct VisualLabel: Sendable, Equatable {
         switch kind {
         case .environment(let centred): centred
         case .titleBlock, .picture, .preview: true
-        case .inline, .chip, .inclusion, .block: false
+        case .inline, .chip, .inclusion, .block, .space, .rule: false
         }
     }
 }
@@ -82,6 +86,8 @@ nonisolated struct VisualElement: Sendable, Equatable {
     var contentRange: NSRange?
     var style: TextStyle = []
     var role: VisualRole = .plain
+    /// The size of the content relative to the text, if a command such as `\Large` sets it.
+    var scale: Double?
     /// Markup hidden while the element is shown.
     var hidden: [NSRange] = []
     var label: VisualLabel?
@@ -110,7 +116,10 @@ nonisolated enum VisualScanner {
 
     static let listEnvironments: Set<String> = ["itemize", "enumerate", "description"]
     /// Environments whose markers are simply hidden.
-    static let plainEnvironments: Set<String> = ["quote", "quotation", "verse", "center", "flushleft", "flushright"]
+    static let plainEnvironments: Set<String> = [
+        "quote", "quotation", "verse", "center", "flushleft", "flushright", "titlepage", "samepage", "sloppypar", "landscape",
+        "appendices", "singlespace", "onehalfspace", "doublespace",
+    ]
 
     private static let styleNames = "emph|textit|textsl|textbf|texttt|textsc|textsf|textrm|textup|textmd|textnormal|underline|uline|sout"
     private static let stylePattern = regex(#"\\("# + styleNames + #")\s*\{"#)
@@ -124,7 +133,12 @@ nonisolated enum VisualScanner {
     )
     private static let structurePattern = regex(#"\\(begin|end)\s*\{([^{}\n]+)\}|\\item\b"#)
     private static let escapePattern = regex(#"\\[&%$#_{}]"#)
-    private static let typographyPattern = regex(#"---|--|``|''|\\(?:ldots|dots|textendash|textemdash|LaTeX|TeX)(?![A-Za-z])(?:\{\})?"#)
+    private static let typographyPattern = regex(#"---|--|``|''|\\(?:ldots|dots|textendash|textemdash|LaTeX|TeX|text(?:copyright|registered|trademark|bullet|degree|section|paragraph|sterling|euro)|copyright|pounds|euro|S|P)(?![A-Za-z@])(?:\{\})?"#)
+    private static let textSymbols: [String: String] = [
+        "\\textcopyright": "©", "\\copyright": "©", "\\textregistered": "®", "\\texttrademark": "™", "\\textbullet": "•",
+        "\\textdegree": "°", "\\textsection": "§", "\\S": "§", "\\textparagraph": "¶", "\\P": "¶",
+        "\\textsterling": "£", "\\pounds": "£", "\\texteuro": "€", "\\euro": "€",
+    ]
     private static let graphicsPattern = regex(#"\\includegraphics\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}"#)
     private static let inclusionPattern = regex(#"\\(?:input|include|subfile)\s*\{([^{}\n]+)\}"#)
     private static let maketitlePattern = regex(#"\\maketitle(?![A-Za-z])"#)
@@ -220,6 +234,9 @@ nonisolated enum VisualScanner {
                 guard let content = argument(after: match.range, in: string) else { continue }
                 add(wrapped(match.range, content: content, role: .footnote))
             }
+            if stylesOnly {
+                elements += LayoutScanner.styles(in: string, range: body, excluding: exclusions)
+            }
         }
 
         if !stylesOnly && body.length > 0 {
@@ -227,6 +244,7 @@ nonisolated enum VisualScanner {
             elements += references(in: string, range: body, exclusions: exclusions)
             elements += structure(in: string, range: body, exclusions: exclusions)
             elements += symbols(in: string, range: body, exclusions: exclusions)
+            elements += LayoutScanner.elements(in: string, range: body, excluding: exclusions)
             for match in graphicsPattern.matches(in: string as String, range: body) where !exclusions.overlaps(match.range) {
                 let path = string.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
                 let label = VisualLabel(range: match.range, text: path, kind: .picture(path: path))
@@ -506,6 +524,8 @@ nonisolated enum VisualScanner {
                 text = "LaTeX"
             } else if source.hasPrefix("\\TeX") {
                 text = "TeX"
+            } else if let symbol = textSymbols[source.replacingOccurrences(of: "{}", with: "")] {
+                text = symbol
             } else {
                 text = "…"
             }
@@ -632,11 +652,17 @@ nonisolated enum VisualScanner {
 }
 
 /// Ranges to leave as source, merged and sorted for fast overlap tests.
-nonisolated private struct Exclusions {
+nonisolated struct Exclusions: Sendable {
     private var ranges: [NSRange] = []
 
     init(_ excluded: [NSRange]) {
-        for range in excluded.sorted(by: { $0.location < $1.location }) where range.length > 0 {
+        insert(excluded)
+    }
+
+    mutating func insert(_ excluded: [NSRange]) {
+        let all = ranges + excluded
+        ranges = []
+        for range in all.sorted(by: { $0.location < $1.location }) where range.length > 0 {
             if let last = ranges.last, range.location <= NSMaxRange(last) {
                 ranges[ranges.count - 1] = NSUnionRange(last, range)
             } else {

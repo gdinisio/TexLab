@@ -41,7 +41,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   control in the toolbar (⌃⌘1, ⌃⌘2), and Settings chooses which one documents open in.
   - **Code** shows the LaTeX source in the code font, with colouring and folding.
   - **Visual** is close to the typeset document, like Overleaf's Visual Editor: text in a
-    serif (or sans) typeface in a page-like column, large headings, rendered formulas,
+    serif (or sans) typeface in a page-like column, clear headings, rendered formulas,
     TikZ drawings, tables and images, lists, references and included files as they will
     look, and the preamble collapsed.
     Markup appears, in the code font, wherever the insertion point is.
@@ -103,7 +103,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   Mode (colour set with `\color` inside a formula isn't shown).
 - **What the Visual editor shows** — the markup comes back wherever the insertion point
   is:
-  - `\section{…}` and the other headings show as large bold titles, `\title` and
+  - `\section{…}` and the other headings show as semibold titles, `\title` and
     `\author` as a title block, and `\maketitle` as the title and author centred.
   - `\begin{abstract}` shows a centred Abstract heading; theorem-like environments
     have a coloured bar beside their indented text and a heading with their title: indigo
@@ -113,6 +113,13 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     `\newtheorem` or `\declaretheorem`.
   - Lists show bullets (•, –, ∗, ·) and numbers (1., (a), i., A.) in place of `\item`,
     with the `\begin{itemize}` lines hidden; quote and center markers are hidden too.
+  - Layout commands show as what they do. `\smallskip`, `\medskip`, `\bigskip`, `\vspace`
+    and `\vfill` leave their space; `\\`, `\newline` and `\par` break the line; `\quad`,
+    `\hspace`, `\hfill`, `~` and `\,` leave room on it; `\rule` and `\hrule` draw a line.
+    `\centering` and `center`, `flushright` and `quote` set their paragraphs that way, and
+    `\Large`, `\bfseries` and the like set the type. `\noindent`, `\pagestyle`,
+    `\setlength` and others with nothing to show are hidden. Stretchable space has a fixed
+    size, as there are no pages, and tables and drawings being edited keep their source.
   - `\emph`, `\textbf`, `\textit`, `\texttt`, `\textsc`, `\textsf`, `\textrm`,
     `\underline` and `\sout` style their argument, nesting like in TeX.
   - `\ref`, `\eqref`, `\cref`, `\cite` (and variants) and `\label` show as chips;
@@ -138,9 +145,11 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     figures and tables and the bibliography show as headings; page breaks and
     `\appendix` as chips.
 - **Code folding** — collapse sections (the heading stays visible), the preamble, blocks
-  of comments and any environment of two or more lines with the chevron beside a line
-  number, or View ▸ Code Folding, which can also fold every section or the preamble at
-  once. A collapsed figure or table shows its
+  of comments and any environment of two or more lines with the arrow beside its
+  first line, which always shows, or View ▸ Code Folding, which can also fold every section at once.
+  **Show Preamble** and **Hide Preamble**, in the bar above the editor and that menu, do it
+  for the preamble; collapsed, it's a tinted bar across the top of the text, and a click
+  anywhere on it shows it. A collapsed figure or table shows its
   caption, line count and a thumbnail of its image; click it to expand it again. Fold
   Figures and Tables tidies a long document in one step, and Settings can do this for
   every document you open. Folding never changes the text: moving the insertion point
@@ -517,7 +526,9 @@ TexLab/TexLab/
   saved or typeset by mistake.
 - **Pictures in the text** — `Artwork` draws every formula, drawing and PDF figure as the
   vector page it is, never through a cached bitmap, and the layout manager places them on
-  whole pixels. `VisualBlockScanner` finds the theorem-like blocks, whose paragraphs
+  whole pixels. `LayoutScanner` reads the commands that lay text out and says what each does
+  — room between lines or on one, a line break, a rule, an alignment, a type size — which
+  the layout manager and `SyntaxHighlighter` then do. `VisualBlockScanner` finds the theorem-like blocks, whose paragraphs
   `SyntaxHighlighter` indents and spaces and whose bars the layout manager draws.
 - **Live preview in the editor** — `MathScanner`, `VisualScanner` and `FoldScanner` (in
   `Editor/Presentation/`) find formulas and foldable environments after each pause in

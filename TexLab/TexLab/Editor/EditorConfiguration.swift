@@ -30,6 +30,12 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Whether a file's preamble is in view.
+nonisolated enum PreambleState: Sendable {
+    case shown
+    case collapsed
+}
+
 /// The typeface of text in the Visual editor.
 nonisolated enum VisualTypeface: String, CaseIterable, Identifiable, Sendable {
     /// New York, close to the look of a typeset document.

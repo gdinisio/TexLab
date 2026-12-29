@@ -71,6 +71,8 @@ extension SourceTextView {
                 } else if case .inclusion(let path) = label.kind {
                     (label, image) = resolvedInclusion(label, path: path)
                 }
+                var space = VisualSpace()
+                if case .space(let made) = label.kind { space = made }
                 let metrics = VisualLabelRenderer.metrics(for: label, image: image, font: font, lineHeight: lineHeight, availableWidth: availableWidth)
                 replacements.append(Replacement(
                     range: label.range,
@@ -78,6 +80,9 @@ extension SourceTextView {
                     size: metrics.size,
                     descent: metrics.descent,
                     fillsLine: label.fillsLine,
+                    // A gap of several centimetres reads as one without filling the screen.
+                    verticalSpace: min(CGFloat(space.vertical) * font.pointSize / 10, lineHeight * 6),
+                    breaksLine: space.breaksLine,
                     identity: "label:\(label.text):\(label.kind):\(Self.imageIdentity(image)):\(font.pointSize):\(availableWidth.rounded())"
                 ))
             }
@@ -134,6 +139,7 @@ extension SourceTextView {
         manager.setReplacements(replacements)
         lineNumberRuler?.needsDisplay = true
         updateEditingPreview()
+        preambleStateMayHaveChanged()
     }
 
     /// What an `\input` shows: the figure, drawing or table of the file it includes when
@@ -338,6 +344,7 @@ extension SourceTextView {
             folds = current
             updatePresentation()
         }
+        preambleStateMayHaveChanged()
         lineNumberRuler?.needsDisplay = true
     }
 
@@ -377,6 +384,16 @@ extension SourceTextView {
     /// Tells replacements drawing different images apart, so a reloaded figure is redrawn.
     private static func imageIdentity(_ image: NSImage?) -> String {
         image.map { String(ObjectIdentifier($0).hashValue) } ?? "none"
+    }
+
+    /// Fits what spans the text's width, such as the preamble's bar, to a new width.
+    func presentationWidthMayHaveChanged() {
+        let width = presentationWidth
+        guard abs(width - lastPresentationWidth) > 1 else { return }
+        lastPresentationWidth = width
+        DispatchQueue.main.async { [weak self] in
+            self?.updatePresentation()
+        }
     }
 
     // MARK: - Folding
@@ -467,6 +484,34 @@ extension SourceTextView {
         }
         for region in sections {
             fold(region)
+        }
+    }
+
+    /// Whether the preamble is shown or collapsed; nil when the file has none.
+    private var currentPreambleState: PreambleState? {
+        guard foldableRegions.contains(where: { $0.kind == .preamble }) else { return nil }
+        return folds.contains { $0.kind == .preamble } ? .collapsed : .shown
+    }
+
+    /// Tells the window when its preamble button should say something else.
+    func preambleStateMayHaveChanged() {
+        let state = currentPreambleState
+        guard state != lastPreambleState else { return }
+        lastPreambleState = state
+        // Not in the middle of a view update, which this can be called from.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.preambleStateDidChange?(self.lastPreambleState)
+        }
+    }
+
+    /// Shows a collapsed preamble at the top of the editor, or collapses it.
+    func togglePreamble() {
+        if currentPreambleState == .collapsed {
+            unfoldPreamble()
+            scrollRangeToVisible(NSRange(location: 0, length: 0))
+        } else {
+            foldPreamble()
         }
     }
 

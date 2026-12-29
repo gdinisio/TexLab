@@ -18,17 +18,31 @@ nonisolated enum IssueMarker: Int, Comparable, Sendable {
 }
 
 /// The editor's gutter: line numbers, the current line in full contrast, a dot on lines
-/// with typesetting issues, and fold controls. Clicking a number selects that line;
-/// clicking a chevron collapses or expands the environment starting there.
+/// with typesetting issues, and an arrow on each part that can be collapsed. Clicking a
+/// number selects that line; clicking an arrow collapses or expands what starts there.
 final class LineNumberRulerView: NSRulerView {
     private weak var sourceView: SourceTextView?
     private var numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     private var digitCount = 0
-    /// The pointer's position in the gutter while it's over it, for showing fold controls.
+    /// The pointer's position in the gutter while it's over it, for picking out its arrow.
     private var hoverPoint: NSPoint?
     private var hoverTrackingArea: NSTrackingArea?
     /// Width of the fold control column at the right edge.
-    private let foldColumnWidth: CGFloat = 14
+    private let foldColumnWidth: CGFloat = 18
+    /// The arrows as last drawn, with the height of the line each is on.
+    private var foldRows: [(minY: CGFloat, maxY: CGFloat, control: FoldControl)] = []
+    private var symbols: [String: NSImage] = [:]
+
+    /// Whether lines are numbered. Without numbers the gutter only holds the arrows and the
+    /// issue markers.
+    var showsNumbers = true {
+        didSet {
+            guard showsNumbers != oldValue else { return }
+            digitCount = 0
+            updateThickness()
+            needsDisplay = true
+        }
+    }
 
     /// Issues by 1-based line number.
     var issueMarkers: [Int: IssueMarker] = [:] {
@@ -81,6 +95,7 @@ final class LineNumberRulerView: NSRulerView {
     func editorFontDidChange() {
         let size = max((sourceView?.highlighter.theme.font.pointSize ?? 13) - 2, 9)
         numberFont = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)
+        symbols = [:]
         digitCount = 0
         updateThickness()
         needsDisplay = true
@@ -92,7 +107,7 @@ final class LineNumberRulerView: NSRulerView {
         guard digits != digitCount else { return }
         digitCount = digits
         let digitWidth = ("0" as NSString).size(withAttributes: [.font: numberFont]).width
-        ruleThickness = ceil(digitWidth * CGFloat(digits) + 22 + foldColumnWidth)
+        ruleThickness = showsNumbers ? ceil(digitWidth * CGFloat(digits) + 20 + foldColumnWidth) : 14 + foldColumnWidth
     }
 
     // MARK: - Drawing
@@ -127,6 +142,10 @@ final class LineNumberRulerView: NSRulerView {
         let presentation = textView.presentationLayoutManager
         let foldControls = foldControlsByLine(in: textView)
 
+        foldRows = []
+        // The arrow of a line that isn't shown, such as \begin{itemize}, goes on the next.
+        var pending: FoldControl?
+
         var line = lineIndex.lineNumber(at: visibleCharacters.location)
         while line <= lineIndex.lineCount {
             let start = lineIndex.startOfLine(line)
@@ -134,16 +153,29 @@ final class LineNumberRulerView: NSRulerView {
             line += 1
             // Lines inside a collapsed environment or a rendered formula aren't shown, nor
             // lines the visual preview hides, such as \begin{itemize}.
-            if let presentation, presentation.isHidden(start)
-                || presentation.isLineHidden(NSRange(location: start, length: lineIndex.startOfLine(line) - start)) && line <= lineIndex.lineCount {
-                continue
+            if let presentation {
+                if presentation.isHidden(start) { continue }
+                if line <= lineIndex.lineCount, presentation.isLineHidden(NSRange(location: start, length: lineIndex.startOfLine(line) - start)) {
+                    pending = Self.preferred(pending, foldControls[line - 1])
+                    continue
+                }
             }
             let glyph = layoutManager.glyphIndexForCharacter(at: start)
             let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            // A line that is only the space of a \medskip has no room for a number.
+            guard fragment.height >= numberFont.pointSize else { continue }
             let baseline = fragment.minY + layoutManager.location(forGlyphAt: glyph).y + containerOrigin.y
             drawNumber(line - 1, atBaseline: baseline, in: textView, isCurrent: (firstSelectedLine...lastSelectedLine).contains(line - 1))
-            if let control = foldControls[line - 1] {
-                let isHovered = hoverPoint.map { abs(convert(NSPoint(x: 0, y: baseline), from: textView).y - numberFont.xHeight / 2 - $0.y) < fragment.height / 2 } ?? false
+            if let outer = pending, NSMaxRange(outer.region.range) <= start {
+                pending = nil
+            }
+            let control = Self.preferred(pending, foldControls[line - 1])
+            pending = nil
+            if let control {
+                let centre = convert(NSPoint(x: 0, y: baseline), from: textView).y - numberFont.xHeight / 2
+                let reach = max(min(fragment.height, 28) / 2, 8)
+                foldRows.append((centre - reach, centre + reach, control))
+                let isHovered = hoverPoint.map { $0.y >= centre - reach && $0.y < centre + reach && isInFoldColumn($0) } ?? false
                 drawFoldControl(isFolded: control.isFolded, isHovered: isHovered, atBaseline: baseline, in: textView)
             }
         }
@@ -163,9 +195,11 @@ final class LineNumberRulerView: NSRulerView {
             .font: numberFont,
             .foregroundColor: isCurrent ? NSColor.labelColor : NSColor.secondaryLabelColor,
         ]
-        let label = String(line) as NSString
-        let size = label.size(withAttributes: attributes)
-        label.draw(at: NSPoint(x: ruleThickness - foldColumnWidth - size.width - 4, y: y - numberFont.ascender), withAttributes: attributes)
+        if showsNumbers {
+            let label = String(line) as NSString
+            let size = label.size(withAttributes: attributes)
+            label.draw(at: NSPoint(x: ruleThickness - foldColumnWidth - size.width - 2, y: y - numberFont.ascender), withAttributes: attributes)
+        }
 
         if let marker = issueMarkers[line] {
             let diameter: CGFloat = 7
@@ -182,19 +216,21 @@ final class LineNumberRulerView: NSRulerView {
         var isFolded: Bool
     }
 
-    /// The outermost foldable environment starting on each line. Collapsed ones always show
-    /// their chevron; the others only while the pointer is over the gutter, as in Xcode.
+    /// The arrow for two parts that share a line: a collapsed one, or else the outer.
+    private static func preferred(_ first: FoldControl?, _ second: FoldControl?) -> FoldControl? {
+        guard let first else { return second }
+        guard let second else { return first }
+        if first.isFolded != second.isFolded { return first.isFolded ? first : second }
+        return second.region.range.length > first.region.range.length ? second : first
+    }
+
+    /// What can be collapsed from each line.
     private func foldControlsByLine(in textView: SourceTextView) -> [Int: FoldControl] {
         var controls: [Int: FoldControl] = [:]
-        let showsAll = isPointerInside
         for region in textView.foldableRegions {
             let line = textView.lineIndex.lineNumber(at: region.range.location)
             let isFolded = textView.isFolded(region)
-            guard isFolded || showsAll else { continue }
-            if let existing = controls[line], existing.region.range.length >= region.range.length || (existing.isFolded && !isFolded) {
-                continue
-            }
-            controls[line] = FoldControl(region: region, isFolded: isFolded)
+            controls[line] = Self.preferred(controls[line], FoldControl(region: region, isFolded: isFolded))
         }
         return controls
     }
@@ -202,12 +238,20 @@ final class LineNumberRulerView: NSRulerView {
     private func drawFoldControl(isFolded: Bool, isHovered: Bool, atBaseline baseline: CGFloat, in textView: NSTextView) {
         let y = convert(NSPoint(x: 0, y: baseline), from: textView).y
         let color: NSColor = isFolded ? .controlAccentColor : (isHovered ? .labelColor : .secondaryLabelColor)
-        let configuration = NSImage.SymbolConfiguration(pointSize: max(numberFont.pointSize - 2, 8), weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-        guard let symbol = NSImage(systemSymbolName: isFolded ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(configuration) else { return }
+        let key = isFolded ? "folded" : isHovered ? "hovered" : "open"
+        if symbols[key] == nil {
+            let configuration = NSImage.SymbolConfiguration(pointSize: max(numberFont.pointSize - 1, 9), weight: .bold)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+            symbols[key] = NSImage(systemSymbolName: isFolded ? "chevron.right" : "chevron.down", accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+        }
+        guard let symbol = symbols[key] else { return }
         let size = symbol.size
-        let center = NSPoint(x: ruleThickness - foldColumnWidth / 2 - 1, y: y - numberFont.xHeight / 2)
+        let center = NSPoint(x: ruleThickness - foldColumnWidth / 2, y: y - numberFont.xHeight / 2)
+        if isHovered {
+            NSColor.labelColor.withAlphaComponent(0.09).setFill()
+            NSBezierPath(roundedRect: NSRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16), xRadius: 4, yRadius: 4).fill()
+        }
         let rect = NSRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
         symbol.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
@@ -217,8 +261,7 @@ final class LineNumberRulerView: NSRulerView {
         if let hoverTrackingArea {
             removeTrackingArea(hoverTrackingArea)
         }
-        // Always active and covering the whole gutter, so the chevrons appear whenever the
-        // pointer is over it, even while another window is key.
+        // Covering the whole gutter, so the arrow under the pointer is picked out.
         let area = NSTrackingArea(
             rect: bounds,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect, .cursorUpdate],
@@ -253,12 +296,8 @@ final class LineNumberRulerView: NSRulerView {
         needsDisplay = true
     }
 
-    /// Whether the pointer is over the gutter, checked directly as well, in case a tracking
-    /// event was missed while the editor scrolled under it.
-    private var isPointerInside: Bool {
-        if hoverPoint != nil { return true }
-        guard let window else { return false }
-        return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    private func isInFoldColumn(_ point: NSPoint) -> Bool {
+        point.x >= ruleThickness - foldColumnWidth - 2
     }
 
     // MARK: - Interaction
@@ -271,24 +310,14 @@ final class LineNumberRulerView: NSRulerView {
 
         // A click in the fold column collapses or expands the environment on that line.
         let localPoint = convert(event.locationInWindow, from: nil)
-        if localPoint.x >= ruleThickness - foldColumnWidth - 2 {
-            let lineNumber = textView.lineIndex.lineNumber(at: clamped)
-            if let control = foldControlsByLine(in: textView)[lineNumber] ?? foldControl(forLine: lineNumber, in: textView) {
-                textView.toggleFold(control.region)
-                needsDisplay = true
-                return
-            }
+        if isInFoldColumn(localPoint), let row = foldRows.first(where: { localPoint.y >= $0.minY && localPoint.y < $0.maxY }) {
+            textView.toggleFold(row.control.region)
+            needsDisplay = true
+            return
         }
 
         let line = storage.mutableString.lineRange(for: NSRange(location: clamped, length: 0))
         textView.setSelectedRange(line)
         textView.window?.makeFirstResponder(textView)
-    }
-
-    /// The fold control for a line regardless of hover, for clicks.
-    private func foldControl(forLine line: Int, in textView: SourceTextView) -> FoldControl? {
-        let regions = textView.foldableRegions.filter { textView.lineIndex.lineNumber(at: $0.range.location) == line }
-        guard let region = regions.max(by: { $0.range.length < $1.range.length }) else { return nil }
-        return FoldControl(region: region, isFolded: textView.isFolded(region))
     }
 }

@@ -30,14 +30,8 @@ nonisolated struct VisualBlock: Sendable, Equatable {
 
     /// The block after an edit that replaced text ending at `oldEnd` with `editedRange`.
     func adjusted(editedRange: NSRange, changeInLength delta: Int) -> VisualBlock {
-        let oldEnd = NSMaxRange(editedRange) - delta
-        func moved(_ location: Int) -> Int {
-            if location >= oldEnd { return location + delta }
-            return min(location, editedRange.location)
-        }
         var copy = self
-        let start = moved(range.location)
-        copy.range = NSRange(location: start, length: max(moved(NSMaxRange(range)) - start, 0))
+        copy.range = range.adjusted(editedRange: editedRange, changeInLength: delta)
         return copy
     }
 }

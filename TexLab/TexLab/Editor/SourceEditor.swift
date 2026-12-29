@@ -39,6 +39,9 @@ struct SourceEditor: NSViewRepresentable {
         textView.jumpToDefinition = { [weak session] location in
             session?.jumpToDefinition(at: location) ?? false
         }
+        textView.preambleStateDidChange = { [weak session] state in
+            session?.preambleState = state
+        }
         session.editor.attach(textView)
         scrollView.isHidden = isHidden
 

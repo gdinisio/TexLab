@@ -22,6 +22,12 @@ enum VisualLabelRenderer {
             let text = inlineText(label.text, font: font, bold: bold)
             // A little spare width, so rounding can never clip the last letter.
             return (CGSize(width: ceil(text.size().width) + 2, height: ceil(font.ascender - font.descender)), -font.descender)
+        case .space(let space):
+            return (CGSize(width: min(CGFloat(space.horizontal) * font.pointSize / 10, availableWidth / 2), height: 0), 0)
+        case .rule(let width, let height):
+            let scale = font.pointSize / 10
+            let length = CGFloat(width.points) * scale + CGFloat(width.fraction) * availableWidth
+            return (CGSize(width: min(max(length, 1), max(availableWidth - 2, 1)), height: min(max(CGFloat(height) * scale, 1), lineHeight * 6)), 0)
         case .chip, .inclusion:
             let text = chipText(label.text, font: font)
             let height = ceil(font.ascender - font.descender) + 2
@@ -74,6 +80,11 @@ enum VisualLabelRenderer {
         case .inline(let bold):
             let text = inlineText(label.text, font: font, bold: bold)
             drawOnBaseline(text, font: font, in: rect, descent: -font.descender)
+        case .space:
+            break
+        case .rule:
+            NSColor.labelColor.withAlphaComponent(0.8).setFill()
+            rect.fill()
         case .chip(let systemImage):
             drawChip(label.text, systemImage: systemImage, in: rect, font: font)
         case .inclusion:

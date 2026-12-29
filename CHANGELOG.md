@@ -3,6 +3,24 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.51 — Layout you see, not commands
+
+- **Layout commands show as what they do.** In the Visual editor `\medskip`, `\vspace{1cm}`
+  and the other skips leave their space, `\\` and `\par` break the line, `\quad`, `\hspace`,
+  `~` and `\,` leave room on it, and `\rule` draws a line. `\noindent`, `\pagestyle`,
+  `\setlength` and others with nothing to show are gone. Move the insertion point to one to
+  see and edit it. A skip between two blank lines makes one gap, as in print.
+- **Alignment and type sizes.** `\centering`, `center` and `flushright` align their
+  paragraphs, `quote` sets them in, and `{\Large\bfseries …}` and similar set the type, so
+  title pages look like title pages. `©`, `§`, `€` and other text symbols show as themselves.
+- **The preamble is easy to find.** Show Preamble and Hide Preamble are in the bar above the
+  editor and in View ▸ Code Folding. Collapsed, the preamble is a tinted bar across the text.
+- **Arrows always visible.** Everything that can be collapsed has its arrow beside it all the
+  time, larger and picked out under the pointer. Lists and quotations have one too, beside
+  their first line, and the arrows stay when line numbers are off.
+- **Fits the window.** What spans the text, such as pictures and the preamble's bar, is
+  fitted again when the editor changes width.
+
 ## v1.50 — One design for the side panel
 
 - **The same layout in every tab.** Controls are in one strip under the icons, and the

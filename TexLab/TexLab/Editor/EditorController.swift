@@ -245,6 +245,10 @@ final class EditorController {
         textView?.unfoldPreamble()
     }
 
+    func togglePreamble() {
+        textView?.togglePreamble()
+    }
+
     func foldSections() {
         textView?.foldSections()
     }

@@ -185,7 +185,7 @@ private struct EditorSettings: View {
             } header: {
                 Text("Folding")
             } footer: {
-                Text("Click the chevron beside a line number to collapse a section, environment, the preamble or a block of comments.")
+                Text("Click the arrow in the margin to collapse a section, environment, the preamble or a block of comments.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -323,7 +323,7 @@ private struct VisualEditorSettings: View {
                 Text("Content")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Headings, lists, formatting, references, included files and figures appear as they will look. Markup shows again wherever the insertion point is, so it can be edited.")
+                    Text("Headings, lists, formatting, spacing, references, included files and figures appear as they will look. Markup shows again wherever the insertion point is, so it can be edited.")
                     if rendersMath && canRenderMath == false {
                         Label("Typesetting formulas, drawings and tables needs a TeX distribution with the preview package, which MacTeX includes.", systemImage: "exclamationmark.triangle")
                     }

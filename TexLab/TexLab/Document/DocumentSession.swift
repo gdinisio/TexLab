@@ -78,6 +78,9 @@ final class DocumentSession {
 
     // MARK: Editor mode
 
+    /// Whether the shown file's preamble is collapsed; nil when it has none.
+    var preambleState: PreambleState?
+
     /// Code or Visual, chosen per window. Change it with `setEditorMode(_:)`.
     private(set) var editorMode: EditorMode = EditorMode(rawValue: UserDefaults.standard.string(forKey: SettingsKey.defaultEditorMode) ?? "") ?? .visual
 
