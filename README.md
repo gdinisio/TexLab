@@ -244,7 +244,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   chapter typesets the whole document, with the unsaved text of every open file.
 - **Navigators** — the sidebar has five, like Xcode's, chosen from the row of icons at its
   top or with ⌘1–⌘5: Project, Outline, Find, References and Issues; the Issues icon
-  shows how many there are. The row of icons, the search and filter fields and the bars
+  shows how many there are. All five share one layout: the controls in one strip under the
+  icons, then the list, with icons, names and details in the same columns. The row of icons, the search and filter fields and the bars
   of buttons float on Liquid Glass over the lists, which scroll beneath them.
 - **Outline of the whole document** — the Outline navigator can show the file on screen
   or the whole document across all its files (`\input`, `\include`, `\subfile`,
@@ -263,7 +264,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 - **Project navigator** — the first sidebar tab lists the files of the project's folder in
   a native sidebar outline, like Xcode's and the Finder's: LaTeX files, bibliographies,
   packages, images and folders, with the main file marked — the folder as it is on disk,
-  while the Outline navigator has the document's structure. A filter field at the bottom
+  while the Outline navigator has the document's structure. A filter field at the top
   finds any file of the project by name. As in Xcode, files go by their
   names — `introduction`, not `introduction.tex` — and the icon says what each is, in its
   kind's colour: green for LaTeX, orange for bibliographies, purple for packages, classes
@@ -579,6 +580,8 @@ TexLab/TexLab/
   `ProjectSetup` fills in from the New Project window, so each template reads as the
   document it makes. New from Template inlines each `\input` to make the same document
   as one file.
+- **Navigator components** — `NavigatorComponents` holds the measures, fields, rows, file
+  headers and messages every navigator is made of.
 - **Toolbar and navigators** — `EditorToolbar` is SwiftUI `CustomizableToolbarContent`,
   split into groups of related tools so AppKit's customisation palette offers them all,
   attached to the split view's detail column so nothing lands over the sidebar, with

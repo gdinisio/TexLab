@@ -9,8 +9,8 @@ import SwiftUI
 
 /// The project navigator, like Xcode's: the project folder's files and folders, with the
 /// main file marked. The document's structure is the Outline navigator's. The list is
-/// AppKit's sidebar outline (see `ProjectNavigatorOutline`); below it, + adds files and
-/// folders and the filter field finds files by name.
+/// AppKit's sidebar outline (see `ProjectNavigatorOutline`); above it, the filter field
+/// finds files by name and + adds files and folders.
 struct ProjectSidebar: View {
     var session: DocumentSession
 
@@ -25,11 +25,7 @@ struct ProjectSidebar: View {
             if let project = session.project {
                 navigator(project)
             } else if session.fileURL == nil {
-                ContentUnavailableView {
-                    Label("No Project", systemImage: "folder")
-                } description: {
-                    Text("Save this document in a folder to see the other files of its project and add parts, figures, images and bibliographies.")
-                } actions: {
+                NavigatorMessage("No Project", message: "Save this document in a folder to see the other files of its project and add parts, figures, images and bibliographies.") {
                     Button("Save…") {
                         NSApp.sendAction(#selector(NSDocument.save(_:)), to: nil, from: nil)
                     }
@@ -37,6 +33,8 @@ struct ProjectSidebar: View {
             } else {
                 ProgressView()
                     .controlSize(.small)
+                    .padding(.horizontal, NavigatorMetrics.barInset * 2)
+                    .padding(.top, 10)
             }
         }
         .fillsNavigator()
@@ -64,8 +62,17 @@ struct ProjectSidebar: View {
             renameRequest: folderToName,
             actions: actions
         )
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomBar(project)
+        // Over the list, which stays to keep its open folders.
+        .overlay(alignment: .topLeading) {
+            if !trimmedFilter.isEmpty && ProjectNavigatorCoordinator.matchingFiles(in: project, filter: trimmedFilter).isEmpty {
+                NavigatorMessage.noMatches(for: trimmedFilter)
+            }
+        }
+        .navigatorControls {
+            HStack(spacing: 6) {
+                NavigatorField("Filter", purpose: .filter, text: $filter, help: "Show only files whose name or folder contains this text")
+                addMenu(project)
+            }
         }
     }
 
@@ -102,51 +109,29 @@ struct ProjectSidebar: View {
         filter.trimmingCharacters(in: .whitespaces)
     }
 
-    private func bottomBar(_ project: ProjectSnapshot) -> some View {
-        HStack(spacing: 6) {
-            Menu {
-                Button("New File…") {
-                    session.showNewFileSheet(in: project.folder)
-                }
-                Button("Add Images…") {
-                    session.showNewFileSheet(.image, in: project.folder)
-                }
-                Button("New Folder") {
-                    newFolder(in: project.folder)
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .accessibilityLabel("Add")
+    private func addMenu(_ project: ProjectSnapshot) -> some View {
+        Menu {
+            Button("New File…") {
+                session.showNewFileSheet(in: project.folder)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Add a file or folder to the project")
-
-            Divider()
-                .frame(height: 14)
-
-            Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(trimmedFilter.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
-                .accessibilityHidden(true)
-            TextField("Filter", text: $filter)
-                .textFieldStyle(.plain)
-                .help("Show only files whose name contains this text")
-            if !filter.isEmpty {
-                Button {
-                    filter = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-                .help("Clear the filter")
-                .accessibilityLabel("Clear the filter")
+            Button("Add Images…") {
+                session.showNewFileSheet(.image, in: project.folder)
             }
+            Button("New Folder") {
+                newFolder(in: project.folder)
+            }
+        } label: {
+            Image(systemName: "plus")
+                .frame(width: NavigatorMetrics.barHeight, height: NavigatorMetrics.barHeight)
+                .contentShape(Circle())
         }
-        .font(.callout)
-        .navigatorGlass()
-        .padding(8)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .glassEffect(.regular, in: .circle)
+        .help("Add a file or folder to the project")
+        .accessibilityLabel("Add")
     }
 
     private var trashTitle: String {

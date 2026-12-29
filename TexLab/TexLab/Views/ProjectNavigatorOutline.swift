@@ -112,6 +112,8 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
     private var builtFilter = ""
     private var followedURL: URL?
     private var autosaveFolder: String?
+    /// The folders open before filtering, whose rows the filtered list doesn't have.
+    private var expandedBeforeFiltering: Set<String>?
     private var isSelectingProgrammatically = false
     private var renaming: (node: NavigatorNode, isCancelled: Bool)?
     private var handledRenameRequest: URL?
@@ -157,9 +159,21 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
         // Reloading would end a rename in progress; the rows catch up when it's done.
         if renaming == nil, configuration.project != builtProject || configuration.filter != builtFilter {
             let selectedKeys = Set(selectedNodes().map(\.key))
+            if builtFilter.isEmpty && !configuration.filter.isEmpty {
+                expandedBeforeFiltering = Set(nodes.values.filter { outlineView.isItemExpanded($0) }.map(\.key))
+            }
             rebuild(configuration.project, filter: configuration.filter)
             outlineView.reloadData()
             restoreExpandedFolders(of: configuration.project)
+            if configuration.filter.isEmpty, let expanded = expandedBeforeFiltering {
+                expandedBeforeFiltering = nil
+                // Outer folders first: a key is a path, so theirs are shorter.
+                for key in expanded.sorted(by: { $0.count < $1.count }) {
+                    if let node = nodes[key] {
+                        outlineView.expandItem(node)
+                    }
+                }
+            }
             select(selectedKeys.compactMap { nodes[$0] })
             followShownFile(force: true)
         } else {
@@ -225,7 +239,7 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
         }
 
         if !filter.isEmpty {
-            roots = matchingFiles(in: project, filter: filter).map { file in
+            roots = Self.matchingFiles(in: project, filter: filter).map { file in
                 let match = item(file)
                 let folder = PathUtilities.relativePath(of: file.url.deletingLastPathComponent(), from: project.folder)
                 match.detail = folder.isEmpty || folder == "." ? nil : folder
@@ -240,7 +254,7 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
     }
 
     /// Files whose name or path contains the filter, in path order.
-    private func matchingFiles(in project: ProjectSnapshot, filter: String) -> [ProjectFile] {
+    static func matchingFiles(in project: ProjectSnapshot, filter: String) -> [ProjectFile] {
         project.tree.files
             .map { file in (file, PathUtilities.relativePath(of: file.url, from: project.folder)) }
             .filter { file, path in
@@ -716,7 +730,7 @@ final class NavigatorCellView: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: NavigatorMetrics.iconSize, weight: .regular)
         icon.imageScaling = .scaleProportionallyDown
         name.lineBreakMode = .byTruncatingMiddle
         name.cell?.isScrollable = false
@@ -729,7 +743,7 @@ final class NavigatorCellView: NSTableCellView {
         let stack = NSStackView(views: [icon, name, badge, detail])
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 5
+        stack.spacing = NavigatorMetrics.iconSpacing
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         // The name stays whole as long as it can; the detail gives way first.
@@ -739,7 +753,7 @@ final class NavigatorCellView: NSTableCellView {
         detail.setContentHuggingPriority(.defaultLow, for: .horizontal)
         badge.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: 18),
+            icon.widthAnchor.constraint(equalToConstant: NavigatorMetrics.iconWidth),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),

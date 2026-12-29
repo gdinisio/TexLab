@@ -33,38 +33,18 @@ struct ReferencesSidebar: View {
             }
         }
         .fillsNavigator()
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 8) {
-                Picker("Show", selection: $kind) {
-                    Text("Labels").tag(Kind.labels)
-                    Text("Bibliography").tag(Kind.bibliography)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .foregroundStyle(search.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
-                        .accessibilityHidden(true)
-                    TextField(kind == .labels ? "Filter by label or caption" : "Filter by key, author, title or year", text: $search)
-                        .textFieldStyle(.plain)
-                    if !search.isEmpty {
-                        Button {
-                            search = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.tertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Clear the filter")
-                        .accessibilityLabel("Clear the filter")
-                    }
-                }
-                .navigatorGlass()
+        .navigatorControls {
+            Picker("Show", selection: $kind) {
+                Text("Labels").tag(Kind.labels)
+                Text("Bibliography").tag(Kind.bibliography)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
+            .navigatorScope()
+            NavigatorField("Filter", purpose: .filter, text: $search, help: kind == .labels ? "Filter by label or caption" : "Filter by key, author, title or year")
         }
+    }
+
+    private var query: String {
+        search.trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: - Labels
@@ -73,23 +53,19 @@ struct ReferencesSidebar: View {
     private var labels: some View {
         let all = session.allLabels
         let groups = ReferencePicker.groups(all.filter { label in
-            search.isEmpty || label.key.localizedCaseInsensitiveContains(search)
-                || (label.context?.localizedCaseInsensitiveContains(search) ?? false)
+            query.isEmpty || label.key.localizedCaseInsensitiveContains(query)
+                || (label.context?.localizedCaseInsensitiveContains(query) ?? false)
         })
         if all.isEmpty {
-            ContentUnavailableView {
-                Label("No Labels", systemImage: "tag")
-            } description: {
-                Text("Labels you add with \\label{…} appear here, from every file of the project.")
-            }
+            NavigatorMessage("No Labels", message: "Labels you add with \\label{…} appear here, from every file of the project.")
         } else if groups.isEmpty {
-            ContentUnavailableView.search(text: search)
+            NavigatorMessage.noMatches(for: query)
         } else {
             List(selection: $labelSelection) {
                 ForEach(groups, id: \.title) { group in
                     Section(group.title) {
                         ForEach(group.labels) { label in
-                            LabelRow(label: label)
+                            LabelNavigatorRow(label: label)
                                 .tag(label.id)
                                 .draggable("\\\(label.preferredReferenceCommand){\(label.key)}")
                         }
@@ -131,19 +107,15 @@ struct ReferencesSidebar: View {
     private var bibliography: some View {
         let all = CitationPicker.unique(session.allBibEntries)
         let shown = all.filter { entry in
-            search.isEmpty || [entry.key, entry.authors, entry.title, entry.year].contains { $0.localizedCaseInsensitiveContains(search) }
+            query.isEmpty || [entry.key, entry.authors, entry.title, entry.year].contains { $0.localizedCaseInsensitiveContains(query) }
         }
         if all.isEmpty {
-            ContentUnavailableView {
-                Label("No Bibliography", systemImage: "books.vertical")
-            } description: {
-                Text("Entries from the project’s .bib files appear here. Add one with File ▸ New File in Project.")
-            }
+            NavigatorMessage("No Bibliography", message: "Entries from the project’s .bib files appear here. Add one with File ▸ New File in Project.")
         } else if shown.isEmpty {
-            ContentUnavailableView.search(text: search)
+            NavigatorMessage.noMatches(for: query)
         } else {
             List(shown, selection: $entrySelection) { entry in
-                BibEntryRow(entry: entry)
+                BibEntryNavigatorRow(entry: entry)
                     .tag(entry.id)
                     .draggable("\\cite{\(entry.key)}")
             }
@@ -173,6 +145,53 @@ struct ReferencesSidebar: View {
         Button("Copy Key") {
             Pasteboard.copy(entry.key)
         }
+    }
+}
+
+/// A label: its key, and where it's defined. The key stays whole as long as it can.
+private struct LabelNavigatorRow: View {
+    var label: LabelDefinition
+
+    var body: some View {
+        NavigatorRow(
+            systemImage: label.kind.systemImage,
+            title: Text(verbatim: label.key),
+            truncation: .middle,
+            detail: "\(fileName):\(label.line)"
+        )
+        .help(helpText)
+    }
+
+    private var fileName: String {
+        label.file.map { ProjectFileKind.displayName(of: $0) } ?? String(localized: "This document")
+    }
+
+    /// What it labels, where it is, and what a double-click does.
+    private var helpText: String {
+        let action = String(localized: "Double-click or drag to insert a reference")
+        return [label.context ?? "", "\(fileName):\(label.line)", action].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
+/// A bibliography entry: its key and short citation, with its title below the key.
+private struct BibEntryNavigatorRow: View {
+    var entry: BibEntry
+
+    var body: some View {
+        NavigatorRow(
+            systemImage: entry.systemImage,
+            title: Text(verbatim: entry.key).fontWeight(.medium),
+            truncation: .middle,
+            detail: entry.shortCitation,
+            subtitle: entry.title,
+            subtitleLines: 2
+        )
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        let action = String(localized: "Double-click or drag to insert a citation")
+        return [entry.title, entry.shortCitation, action].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 

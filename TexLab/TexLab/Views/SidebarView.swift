@@ -57,7 +57,7 @@ private struct NavigatorBar: View {
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, NavigatorMetrics.barInset)
         .padding(.top, 6)
         .padding(.bottom, 4)
     }
@@ -83,7 +83,7 @@ private struct NavigatorButton: View {
             Image(systemName: isSelected ? tab.selectedSystemImage : tab.systemImage)
                 .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                 .foregroundStyle(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
-                .frame(maxWidth: .infinity, minHeight: 26)
+                .frame(maxWidth: .infinity, minHeight: NavigatorMetrics.barHeight)
                 .background {
                     if isSelected {
                         Capsule()
@@ -113,22 +113,6 @@ private struct NavigatorButton: View {
         .help(tab.helpText)
         .accessibilityLabel(badge > 0 ? "\(tab.title), \(badge)" : tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-extension View {
-    /// A navigator's search or filter field, or its row of buttons: a capsule of Liquid
-    /// Glass that floats over the list, like the navigator bar.
-    func navigatorGlass() -> some View {
-        padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .glassEffect(.regular, in: .capsule)
-    }
-
-    /// Fills the navigator, so a message such as “No Issues” sits in the middle of it and
-    /// the bars above and below stay at the edges.
-    func fillsNavigator() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -200,18 +184,14 @@ struct OutlineSidebar: View {
             }
         }
         .fillsNavigator()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .navigatorControls {
             if hasDocument {
                 Picker("Outline", selection: $showsWholeDocument) {
                     Text("This File").tag(false)
-                    Text("Whole Document").tag(true)
+                    Text("Document").tag(true)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .padding(3)
-                .glassEffect(.regular, in: .capsule)
-                .padding(8)
+                .navigatorScope()
+                .help("Show the headings of this file, or of the whole document")
             }
         }
     }
@@ -221,11 +201,7 @@ struct OutlineSidebar: View {
     @ViewBuilder
     private var fileOutline: some View {
         if session.outline.isEmpty {
-            ContentUnavailableView {
-                Label("No Outline", systemImage: "list.bullet.indent")
-            } description: {
-                Text("Sections, frames, figures and tables appear here as you write them.")
-            }
+            NavigatorMessage("No Outline", message: "Sections, frames, figures and tables appear here as you write them.")
         } else {
             List(session.outline, children: \.children, selection: $selection) { item in
                 OutlineRow(kind: item.kind, title: item.title, line: item.line, fileName: nil)
@@ -259,11 +235,7 @@ struct OutlineSidebar: View {
     private var documentOutline: some View {
         let entries = session.project?.outline ?? []
         if entries.isEmpty {
-            ContentUnavailableView {
-                Label("No Outline", systemImage: "list.bullet.indent")
-            } description: {
-                Text("The chapters and sections of every file of the document appear here.")
-            }
+            NavigatorMessage("No Outline", message: "The chapters and sections of every file of the document appear here.")
         } else {
             List(DocumentStructure.tree(from: entries), children: \.children, selection: $documentSelection) { node in
                 OutlineRow(kind: node.entry.kind, title: node.entry.title, line: node.entry.line, fileName: isShown(node.entry.file) ? nil : ProjectFileKind.displayName(of: node.entry.file))
@@ -322,14 +294,7 @@ private struct OutlineRow: View {
     var fileName: String?
 
     var body: some View {
-        Label {
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        } icon: {
-            Image(systemName: kind.systemImage)
-                .foregroundStyle(.secondary)
-        }
+        NavigatorRow(systemImage: kind.systemImage, title: Text(title))
         .help(fileName.map { String(localized: "\(kind.accessibilityName) · \($0), line \(line)") } ?? String(localized: "\(kind.accessibilityName) · Line \(line)"))
         .accessibilityLabel(String(localized: "\(kind.accessibilityName): \(title)"))
     }
@@ -363,20 +328,25 @@ struct IssuesSidebar: View {
                     if !live.isEmpty {
                         Section {
                             ForEach(live) { issue in
-                                issueButton(issue, showsFile: false)
+                                issueRow(issue)
                             }
                         } header: {
-                            Text("Found While Typing · \(session.currentName)")
+                            Text("Found While Typing")
+                                .help(session.currentName)
                         }
                     }
                     // TeX's issues, by file, in the order TeX reported them.
                     ForEach(groups(of: typeset)) { group in
                         Section {
                             ForEach(group.issues) { issue in
-                                issueButton(issue, showsFile: false)
+                                issueRow(issue)
                             }
                         } header: {
-                            Text(verbatim: group.name)
+                            if group.isFile {
+                                NavigatorFileHeader(name: group.name, file: group.file)
+                            } else {
+                                Text(verbatim: group.name)
+                            }
                         }
                     }
                 }
@@ -384,7 +354,7 @@ struct IssuesSidebar: View {
             }
         }
         .fillsNavigator()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .navigatorControls {
             HStack(spacing: 6) {
                 Toggle(isOn: $showsWarnings) {
                     Label("Warnings", systemImage: "exclamationmark.triangle")
@@ -407,35 +377,35 @@ struct IssuesSidebar: View {
             .buttonStyle(.borderless)
             .labelStyle(.iconOnly)
             .controlSize(.small)
+            .frame(minHeight: NavigatorMetrics.barHeight - 10)
             .navigatorGlass()
-            .padding(8)
         }
     }
 
-    private func issueButton(_ issue: Issue, showsFile: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+    private func issueRow(_ issue: Issue) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Button {
                 session.reveal(issue)
             } label: {
-                IssueRow(issue: issue, documentName: session.displayName, showsFile: showsFile)
+                IssueRow(issue: issue)
             }
             .buttonStyle(.plain)
             // The whole message, however long.
             .help(issue.displayMessage)
             .contextMenu {
                 Button("Copy Message") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(issue.displayMessage, forType: .string)
+                    Pasteboard.copy(issue.displayMessage)
                 }
             }
             if let fix = issue.fix {
-                // Like an Xcode Fix-It.
+                // Like an Xcode Fix-It, below the message so that keeps the row's width.
                 Button(fix.title) {
                     session.apply(fix)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .help(fix.help)
+                .padding(.leading, NavigatorMetrics.iconWidth + NavigatorMetrics.iconSpacing)
             }
         }
     }
@@ -451,7 +421,15 @@ struct IssuesSidebar: View {
             }
             grouped[name, default: []].append(issue)
         }
-        return order.map { IssueGroup(name: $0, issues: grouped[$0] ?? []) }
+        return order.map { name in
+            let issues = grouped[name] ?? []
+            return IssueGroup(name: name, isFile: issues.first?.source != nil, file: file(of: issues.first), issues: issues)
+        }
+    }
+
+    private func file(of issue: Issue?) -> URL? {
+        guard case .file(let url)? = issue?.source else { return nil }
+        return url
     }
 
     private func fileTitle(of issue: Issue) -> String {
@@ -471,17 +449,11 @@ struct IssuesSidebar: View {
     @ViewBuilder
     private var emptyState: some View {
         if session.allIssues.isEmpty && session.lastTypesetDate == nil {
-            ContentUnavailableView {
-                Label("Not Typeset Yet", systemImage: "doc.badge.gearshape")
-            } description: {
-                Text("Problems found as you type and while typesetting appear here.")
-            }
+            NavigatorMessage("Not Typeset Yet", message: "Problems found as you type and while typesetting appear here.")
+        } else if session.allIssues.isEmpty {
+            NavigatorMessage("No Issues", message: "TexLab and TeX found no problems.")
         } else {
-            ContentUnavailableView {
-                Label("No Issues", systemImage: "checkmark.circle")
-            } description: {
-                Text(session.allIssues.isEmpty ? "TexLab and TeX found no problems." : "Hidden issues can be shown with the buttons below.")
-            }
+            NavigatorMessage("No Issues Shown", message: "Show warnings and bad boxes with the buttons above.")
         }
     }
 }
@@ -489,38 +461,38 @@ struct IssuesSidebar: View {
 /// The issues of one file.
 private struct IssueGroup: Identifiable {
     var name: String
+    /// Whether the issues are in a file, rather than TeX's own.
+    var isFile: Bool
+    var file: URL?
     var issues: [Issue]
 
     var id: String { name }
 }
 
+/// An issue: how serious it is, what's wrong, and its line. The section names the file.
 private struct IssueRow: View {
     var issue: Issue
-    var documentName: String
-    /// Whether the row names the file, rather than its section in the list.
-    var showsFile = true
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: issue.systemImage)
-                .symbolRenderingMode(.multicolor)
-                .foregroundStyle(issue.severity == .badBox ? Color.secondary : Color.primary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(issue.displayMessage)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(locationDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        NavigatorRow(
+            systemImage: issue.systemImage,
+            tint: tint,
+            title: Text(verbatim: issue.displayMessage),
+            titleLines: 3,
+            detail: issue.line.map { String($0) },
+            keepsDetail: true,
+            subtitle: issue.source == nil ? String(localized: "See the log") : nil
+        )
         .accessibilityLabel("\(severityName): \(issue.displayMessage), \(locationDescription)")
         .accessibilityHint("Shows the source of this issue")
+    }
+
+    private var tint: Color? {
+        switch issue.severity {
+        case .error: .red
+        case .warning: .orange
+        case .badBox: nil
+        }
     }
 
     private var severityName: String {
@@ -532,16 +504,9 @@ private struct IssueRow: View {
     }
 
     private var locationDescription: String {
-        if !showsFile {
-            if let line = issue.line {
-                return String(localized: "Line \(line)")
-            }
-            return issue.source == nil ? String(localized: "See the log") : String(localized: "No line")
-        }
-        let file = issue.fileName ?? documentName
         if let line = issue.line {
-            return String(localized: "\(file), line \(line)")
+            return String(localized: "Line \(line)")
         }
-        return issue.fileName ?? String(localized: "No location")
+        return issue.source == nil ? String(localized: "See the log") : String(localized: "No line")
     }
 }

@@ -3,6 +3,20 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.50 — One design for the side panel
+
+- **The same layout in every tab.** Controls are in one strip under the icons, and the
+  list starts below it at the leading edge. They used to be at the top in some tabs and at
+  the bottom in others. Icons, names, details and messages line up from tab to tab.
+- **Project.** The filter is at the top with + beside it. It says when nothing matches,
+  and folders that were open open again when the filter is cleared.
+- **Outline.** This File | Document is at the top and fits a narrow sidebar.
+- **Find.** The line number is at the trailing edge, the count is the first row, and the
+  options button is filled in while an option is on.
+- **References.** A label's name keeps its room before its location does.
+- **Issues.** The buttons are at the top, files have their coloured icons, and a fix is
+  below its message, so the message gets the full width.
+
 ## v1.49 — A sharper, calmer Visual editor
 
 - **Sharp formulas, drawings and figures.** They were drawn through a cached bitmap, at
