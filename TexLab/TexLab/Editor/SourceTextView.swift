@@ -36,6 +36,7 @@ final class SourceTextView: NSTextView {
     var jumpToDefinition: ((Int) -> Bool)?
 
     private var currentLineRect: NSRect?
+    private var pointerTrackingArea: NSTrackingArea?
     /// Whether the selection is being moved by a key or the mouse, which pass over what is
     /// collapsed; anything else that selects collapsed text expands it.
     private var isMovingSelection = false
@@ -756,6 +757,30 @@ final class SourceTextView: NSTextView {
             return
         }
         trackSelection(with: event)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerTrackingArea {
+            removeTrackingArea(pointerTrackingArea)
+        }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        pointerTrackingArea = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        updatePointer(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        updatePointer(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updatePointer(with: event)
     }
 
     private func trackSelection(with event: NSEvent) {

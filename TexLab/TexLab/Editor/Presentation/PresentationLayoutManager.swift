@@ -622,7 +622,11 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                     usable = min(usable, textView.visibleRect.width - 2 * textView.textContainerInset.width)
                 }
                 usable -= 2 * padding
-                x = max(fragment.minX + padding + (usable - replacement.size.width) / 2, box.minX)
+                // Within the paragraph's indents, in a block or a list.
+                let style = textStorage?.attribute(.paragraphStyle, at: replacement.range.location, effectiveRange: nil) as? NSParagraphStyle
+                let leading = style?.firstLineHeadIndent ?? 0
+                usable -= leading + max(-(style?.tailIndent ?? 0), 0)
+                x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, box.minX)
             }
             // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
             // the baseline of the text around them.

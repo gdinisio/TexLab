@@ -36,7 +36,7 @@ enum VisualLabelRenderer {
             let text = chipText(label.text, font: font)
             let height = ceil(font.ascender - font.descender) + 2
             let width = ceil(chipPadding + chipIconWidth(font) + 3 + text.size().width + chipPadding + 2)
-            return (CGSize(width: width, height: height), -font.descender + 1)
+            return (CGSize(width: min(width, availableWidth), height: height), -font.descender + 1)
         case .preview(_, let onPaper):
             guard let image, image.size.width > 0, image.size.height > 0 else {
                 return (.zero, 0)

@@ -99,7 +99,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   math environments such as `equation` and `align`) are shown typeset right in the
   editor, with the document's own macros, until the insertion point enters them; then
   their source appears for editing. Click a formula to edit it. Display math is centred
-  on its line like in the PDF. Formulas are drawn in the text colour, so they follow Dark
+  on its line like in the PDF, and made smaller if it's too wide for it. Formulas are drawn in the text colour, so they follow Dark
   Mode (colour set with `\color` inside a formula isn't shown).
 - **What the Visual editor shows** — the markup comes back wherever the insertion point
   is:

@@ -264,7 +264,7 @@ final class LineNumberRulerView: NSRulerView {
         // Covering the whole gutter, so the arrow under the pointer is picked out.
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect, .cursorUpdate],
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
             owner: self
         )
         addTrackingArea(area)
@@ -284,8 +284,8 @@ final class LineNumberRulerView: NSRulerView {
         needsDisplay = true
     }
 
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.arrow.set()
+    override func resetCursorRects() {
+        addCursorRect(visibleRect, cursor: .arrow)
     }
 
     private func updateHover(with event: NSEvent) {

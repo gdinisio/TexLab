@@ -128,11 +128,11 @@ nonisolated enum BiberSlice {
 }
 
 private extension Data {
-    func bigEndianUInt32(at offset: Int) -> UInt32 {
+    nonisolated func bigEndianUInt32(at offset: Int) -> UInt32 {
         self[(startIndex + offset)..<(startIndex + offset + 4)].reduce(0) { $0 << 8 | UInt32($1) }
     }
 
-    func bigEndianUInt64(at offset: Int) -> UInt64 {
+    nonisolated func bigEndianUInt64(at offset: Int) -> UInt64 {
         self[(startIndex + offset)..<(startIndex + offset + 8)].reduce(0) { $0 << 8 | UInt64($1) }
     }
 }

@@ -35,10 +35,17 @@ extension SourceTextView {
         manager.labelFont = font
 
         let availableWidth = presentationWidth
+        /// The width the paragraph at `location` leaves for what is drawn in it: less than
+        /// the column's in a block, a list or a quotation.
+        func room(at location: Int) -> CGFloat {
+            guard location < length, let style = storage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle else { return availableWidth }
+            let indents = max(style.firstLineHeadIndent, style.headIndent) + max(-style.tailIndent, 0)
+            return max(availableWidth - indents - 1, 80)
+        }
         let visibleFolds = outermostFolds
         for fold in visibleFolds where NSMaxRange(fold.range) <= length {
             let thumbnail = fold.imagePath.flatMap { thumbnail(for: $0) }
-            let size = FoldChip.size(for: fold, thumbnail: thumbnail, font: font, lineHeight: lineHeight, availableWidth: availableWidth)
+            let size = FoldChip.size(for: fold, thumbnail: thumbnail, font: font, lineHeight: lineHeight, availableWidth: room(at: fold.range.location))
             // Centre the chip on the text of the line.
             let textMiddle = (font.ascender + font.descender) / 2
             let descent = max(size.height / 2 - textMiddle, -font.descender)
@@ -81,7 +88,8 @@ extension SourceTextView {
                 }
                 var space = VisualSpace()
                 if case .space(let made) = label.kind { space = made }
-                let metrics = VisualLabelRenderer.metrics(for: label, image: image, font: font, lineHeight: lineHeight, availableWidth: availableWidth)
+                let width = room(at: label.range.location)
+                let metrics = VisualLabelRenderer.metrics(for: label, image: image, font: font, lineHeight: lineHeight, availableWidth: width)
                 replacements.append(Replacement(
                     range: label.range,
                     kind: .label(label, image: image),
@@ -91,7 +99,7 @@ extension SourceTextView {
                     // A gap of several centimetres reads as one without filling the screen.
                     verticalSpace: min(CGFloat(space.vertical) * font.pointSize / 10, lineHeight * 6),
                     breaksLine: space.breaksLine,
-                    identity: "label:\(label.text):\(label.kind):\(Self.imageIdentity(image)):\(font.pointSize):\(availableWidth.rounded())"
+                    identity: "label:\(label.text):\(label.kind):\(Self.imageIdentity(image)):\(font.pointSize):\(width.rounded())"
                 ))
             }
         }
@@ -112,7 +120,8 @@ extension SourceTextView {
                 guard let math = renderedMath[region.key], !isCollapsed(region.range) else { continue }
                 if region.isBlock {
                     // A drawing or table, on a piece of paper that fits the editor.
-                    let fitted = RenderedPaper.fittedSize(of: math.size, scale: scale, availableWidth: availableWidth, lineHeight: lineHeight)
+                    let width = room(at: region.range.location)
+                    let fitted = RenderedPaper.fittedSize(of: math.size, scale: scale, availableWidth: width, lineHeight: lineHeight)
                     let size = CGSize(width: fitted.width + 2 * RenderedPaper.padding, height: fitted.height + 2 * RenderedPaper.padding)
                     let depth = math.size.height > 0 ? math.depth * fitted.height / math.size.height : 0
                     replacements.append(Replacement(
@@ -121,14 +130,20 @@ extension SourceTextView {
                         size: size,
                         descent: depth + RenderedPaper.padding,
                         fillsLine: region.standsAlone,
-                        identity: "block:\(region.key):\(scale):\(availableWidth.rounded())"
+                        identity: "block:\(region.key):\(scale):\(width.rounded())"
                     ))
                     continue
                 }
                 // In a heading, at the heading's size.
                 let headingScale = headings.first { NSLocationInRange(region.range.location, $0.range) }?.scale ?? 1
-                let size = mathScale * headingScale
                 let border = MathImage.border
+                var size = mathScale * headingScale
+                // One wider than its paragraph is made smaller, so none of it is cut off.
+                let natural = max(math.size.width - 2 * border, 0) * size
+                let width = room(at: region.range.location)
+                if natural > width {
+                    size *= width / natural
+                }
                 replacements.append(Replacement(
                     range: region.range,
                     kind: .math(math, region: region),
@@ -316,6 +331,7 @@ extension SourceTextView {
         highlighter.definitions = definitions
         if configuration.stylesFormatting {
             highlighter.highlightAll(storage)
+            updatePresentation()
         }
     }
 
@@ -411,6 +427,22 @@ extension SourceTextView {
         lastPresentationWidth = width
         DispatchQueue.main.async { [weak self] in
             self?.updatePresentation()
+        }
+    }
+
+    // MARK: - Pointer
+
+    /// Shows the text pointer over the text, and the arrow over something collapsed, which
+    /// is clicked like a button.
+    func updatePointer(with event: NSEvent) {
+        // Not where something else is on top: the package prompt, or the preview's divider.
+        guard let content = window?.contentView,
+              content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === self else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if let replacement = presentationLayoutManager?.replacement(at: point), case .fold = replacement.kind {
+            NSCursor.arrow.set()
+        } else {
+            NSCursor.iBeam.set()
         }
     }
 

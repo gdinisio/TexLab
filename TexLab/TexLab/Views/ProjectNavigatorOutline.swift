@@ -265,7 +265,7 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
     }
 
     /// A path to tell rows apart by, without a folder's trailing slash.
-    static func plainPath(_ url: URL) -> String {
+    nonisolated static func plainPath(_ url: URL) -> String {
         var path = url.standardizedFileURL.path(percentEncoded: false)
         if path.count > 1 && path.hasSuffix("/") {
             path.removeLast()

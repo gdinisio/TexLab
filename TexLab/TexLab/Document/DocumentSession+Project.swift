@@ -188,7 +188,7 @@ extension DocumentSession {
         }
         NSWorkspace.shared.recycle(urls) { [weak self] _, _ in
             // Not necessarily called on the main thread.
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 self?.refreshProject()
             }
         }

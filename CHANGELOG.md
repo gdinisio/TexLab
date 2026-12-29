@@ -3,6 +3,16 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.53 — Nothing cut off
+
+- **Wide formulas fit.** Display maths wider than the text ran past the edge and was cut
+  off, most often beside a proof's or theorem's bar. A formula is now made just small
+  enough for the room its paragraph has. Tables, pictures, collapsed parts and labels in a
+  block, a list or a quotation are fitted to the same room, and centred in it.
+- **The text pointer over text.** The editor sets the pointer itself: the text pointer over
+  the text, and the arrow over the margin and collapsed parts, which are clicked.
+- Cleared nine compiler warnings.
+
 ## v1.52 — Every label and every theorem
 
 - **List labels are the document's own.** `[label=(\roman*)]` no longer shows as text: it
