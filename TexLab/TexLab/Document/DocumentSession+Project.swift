@@ -70,7 +70,12 @@ extension DocumentSession {
                     // A figure that was missing may be there now.
                     self.editor.forgetThumbnails()
                 }
+                let redefines = snapshot.visualDefinitions != (self.project?.visualDefinitions ?? "")
                 self.project = snapshot
+                if redefines {
+                    // Theorems and lists look the way the project defines them.
+                    self.updateLivePreview()
+                }
                 // Labels and bibliography entries elsewhere in the project may have changed.
                 self.checkLiveIssues()
             }

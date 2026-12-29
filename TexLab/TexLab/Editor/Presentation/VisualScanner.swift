@@ -40,6 +40,8 @@ nonisolated struct VisualLabel: Sendable, Equatable {
     nonisolated enum Kind: Sendable, Equatable {
         /// Text in the flow of the line: bullets, list numbers, dashes and quotes.
         case inline(bold: Bool)
+        /// A list item's bullet or number, as wide as the room beside the item's text.
+        case item(bold: Bool)
         /// A rounded chip for `\ref`, `\cite` and `\label`.
         case chip(systemImage: String)
         /// The heading of an environment, such as Abstract, or of a list the document makes, such as
@@ -50,7 +52,7 @@ nonisolated struct VisualLabel: Sendable, Equatable {
         /// What `\maketitle` produces.
         case titleBlock(author: String?)
         /// An `\includegraphics` image, drawn in place.
-        case picture(path: String)
+        case picture(path: String, width: VisualLength?)
         /// An `\input` or `\include`, shown as a chip naming the part it includes, or as
         /// the figure, drawing or table the included file holds.
         case inclusion(path: String)
@@ -66,12 +68,15 @@ nonisolated struct VisualLabel: Sendable, Equatable {
     var range: NSRange
     var text: String
     var kind: Kind
+    /// Whether something else is on its line, such as a second picture.
+    var sharesLine = false
 
     var fillsLine: Bool {
         switch kind {
         case .environment(let centred): centred
-        case .titleBlock, .picture, .preview: true
-        case .inline, .chip, .inclusion, .block, .space, .rule: false
+        case .picture: !sharesLine
+        case .titleBlock, .preview: true
+        case .inline, .item, .chip, .inclusion, .block, .space, .rule: false
         }
     }
 }
@@ -114,7 +119,6 @@ nonisolated enum VisualScanner {
         "underline": .underline, "uline": .underline, "sout": .strikethrough,
     ]
 
-    static let listEnvironments: Set<String> = ["itemize", "enumerate", "description"]
     /// Environments whose markers are simply hidden.
     static let plainEnvironments: Set<String> = [
         "quote", "quotation", "verse", "center", "flushleft", "flushright", "titlepage", "samepage", "sloppypar", "landscape",
@@ -139,7 +143,8 @@ nonisolated enum VisualScanner {
         "\\textdegree": "°", "\\textsection": "§", "\\S": "§", "\\textparagraph": "¶", "\\P": "¶",
         "\\textsterling": "£", "\\pounds": "£", "\\texteuro": "€", "\\euro": "€",
     ]
-    private static let graphicsPattern = regex(#"\\includegraphics\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}"#)
+    private static let graphicsPattern = regex(#"\\includegraphics\*?\s*(?:\[([^\]]*)\])?\s*\{([^{}]+)\}"#)
+    private static let widthPattern = regex(#"(?:^|,)\s*width\s*=\s*([^,]+)"#)
     private static let inclusionPattern = regex(#"\\(?:input|include|subfile)\s*\{([^{}\n]+)\}"#)
     private static let maketitlePattern = regex(#"\\maketitle(?![A-Za-z])"#)
     private static let markerPattern = regex(
@@ -177,7 +182,7 @@ nonisolated enum VisualScanner {
     /// the preamble. Anything overlapping `excluded` (math, comments, verbatim) is left as
     /// source. With `stylesOnly`, only elements that style text are returned, which is all
     /// the syntax colouring needs.
-    static func scan(_ string: NSString, range: NSRange, excluding excluded: [NSRange], stylesOnly: Bool = false) -> [VisualElement] {
+    static func scan(_ string: NSString, range: NSRange, excluding excluded: [NSRange], stylesOnly: Bool = false, catalog: VisualCatalog? = nil) -> [VisualElement] {
         let exclusions = Exclusions(excluded)
         let bodyStart = bodyStart(in: string)
         let body = NSIntersectionRange(range, NSRange(location: bodyStart, length: string.length - bodyStart))
@@ -242,12 +247,20 @@ nonisolated enum VisualScanner {
         if !stylesOnly && body.length > 0 {
             elements += documentMarkers(in: string, range: body, bodyStart: bodyStart, exclusions: exclusions)
             elements += references(in: string, range: body, exclusions: exclusions)
-            elements += structure(in: string, range: body, exclusions: exclusions)
+            elements += structure(in: string, range: body, exclusions: exclusions, catalog: catalog ?? VisualCatalog(string))
             elements += symbols(in: string, range: body, exclusions: exclusions)
             elements += LayoutScanner.elements(in: string, range: body, excluding: exclusions)
             for match in graphicsPattern.matches(in: string as String, range: body) where !exclusions.overlaps(match.range) {
-                let path = string.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
-                let label = VisualLabel(range: match.range, text: path, kind: .picture(path: path))
+                let path = string.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+                var width: VisualLength?
+                if match.range(at: 1).location != NSNotFound {
+                    let options = string.substring(with: match.range(at: 1)) as NSString
+                    width = widthPattern.firstMatch(in: options as String, range: NSRange(location: 0, length: options.length))
+                        .flatMap { VisualLength(options.substring(with: $0.range(at: 1))) }
+                }
+                var label = VisualLabel(range: match.range, text: path, kind: .picture(path: path, width: width))
+                let line = string.lineRange(for: match.range)
+                label.sharesLine = string.substring(with: line).components(separatedBy: "\\includegraphics").count > 2
                 elements.append(VisualElement(range: match.range, label: label))
             }
             for match in inclusionPattern.matches(in: string as String, range: body) where !exclusions.overlaps(match.range) && !isEscaped(match.range.location, in: string) {
@@ -361,13 +374,18 @@ nonisolated enum VisualScanner {
 
     private struct OpenList {
         var name: String
+        var list: VisualCatalog.List
+        var format: ListFormat
         var itemCount = 0
+        /// The label of the item last seen, for labels that build on it.
+        var lastLabel: String?
     }
 
-    private static func structure(in string: NSString, range: NSRange, exclusions: Exclusions) -> [VisualElement] {
+    private static func structure(in string: NSString, range: NSRange, exclusions: Exclusions, catalog: VisualCatalog) -> [VisualElement] {
         var elements: [VisualElement] = []
         var lists: [OpenList] = []
-        let catalog = TheoremCatalog(string)
+        /// Where the last list of each name stopped counting, for [resume].
+        var lastCounts: [String: Int] = [:]
 
         for match in structurePattern.matches(in: string as String, range: range) {
             let command = match.range
@@ -375,24 +393,37 @@ nonisolated enum VisualScanner {
 
             // \item
             guard match.range(at: 1).location != NSNotFound else {
-                guard !lists.isEmpty else { continue }
-                lists[lists.count - 1].itemCount += 1
-                let list = lists[lists.count - 1]
+                guard let last = lists.indices.last else { continue }
                 var labelRange = command
                 var custom: String?
                 if let optional = optionalArgument(at: NSMaxRange(command), in: string) {
-                    custom = OutlineParser.cleanTitle(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2)))
+                    custom = ListFormat.plainText(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2)))
                     labelRange = NSRange(location: command.location, length: NSMaxRange(optional) - command.location)
+                } else {
+                    // An item with a label of its own isn't counted.
+                    lists[last].itemCount += 1
                 }
-                let depth = lists.filter { $0.name == list.name }.count
+                let current = lists[last]
+                let family = lists.filter { $0.list.kind == current.list.kind }
                 let text: String
-                switch list.name {
-                case "enumerate": text = custom ?? enumerationLabel(list.itemCount, depth: depth)
-                case "description": text = custom ?? ""
-                default: text = custom ?? bullet(depth: depth)
+                if let custom {
+                    text = custom
+                } else if let label = current.format.label(for: family.map(\.itemCount), parent: family.dropLast().last?.lastLabel) {
+                    text = label
+                } else {
+                    switch current.list.kind {
+                    case .enumerate: text = enumerationLabel(current.itemCount, depth: family.count)
+                    case .itemize: text = bullet(depth: family.count)
+                    case .description: text = ""
+                    }
                 }
-                guard !text.isEmpty else { continue }
-                let label = VisualLabel(range: labelRange, text: text, kind: .inline(bold: list.name == "description"))
+                lists[last].lastLabel = text
+                guard !text.isEmpty else {
+                    elements.append(VisualElement(range: labelRange, hidden: [labelRange]))
+                    continue
+                }
+                let isBold = current.list.kind == .description || (custom == nil && current.format.isBold)
+                let label = VisualLabel(range: labelRange, text: text, kind: current.list.isInline ? .inline(bold: isBold) : .item(bold: isBold))
                 elements.append(VisualElement(range: labelRange, label: label))
                 continue
             }
@@ -404,13 +435,34 @@ nonisolated enum VisualScanner {
             if base == "document" {
                 // \end{document}: the document simply ends.
                 elements.append(hiddenLine(for: command, in: string))
-            } else if listEnvironments.contains(base) {
+            } else if let list = catalog.list(for: name) {
+                var marker = command
                 if isBegin {
-                    lists.append(OpenList(name: base))
-                } else if let index = lists.lastIndex(where: { $0.name == base }) {
+                    var options = ""
+                    if let optional = optionalArgument(at: NSMaxRange(command), in: string, overLines: true) {
+                        marker.length = NSMaxRange(optional) - command.location
+                        options = string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2))
+                    }
+                    let level = lists.filter { $0.list.kind == list.kind }.count + 1
+                    let format = catalog.format(of: name, list: list, level: level, options: options)
+                    lists.append(OpenList(name: name, list: list, format: format, itemCount: format.resumes ? lastCounts[name] ?? 0 : format.start - 1))
+                } else if let index = lists.lastIndex(where: { $0.name == name }) {
+                    lastCounts[name] = lists[index].itemCount
                     lists.removeSubrange(index...)
                 }
-                elements.append(hiddenLine(for: command, in: string))
+                elements.append(hiddenLine(for: marker, in: string))
+            } else if let theorem = catalog.theorem(for: name) {
+                if isBegin {
+                    let heading = catalog.heading(of: theorem, at: NSMaxRange(command), in: string)
+                    let labelRange = NSRange(location: command.location, length: heading.end - command.location)
+                    let label = VisualLabel(range: labelRange, text: heading.text, kind: .block(theorem.style, title: heading.title))
+                    elements.append(VisualElement(range: labelRange, label: label))
+                } else if theorem.style == .proof {
+                    let label = VisualLabel(range: command, text: "∎", kind: .inline(bold: false))
+                    elements.append(VisualElement(range: command, label: label))
+                } else {
+                    elements.append(hiddenLine(for: command, in: string))
+                }
             } else if plainEnvironments.contains(base) {
                 elements.append(hiddenLine(for: command, in: string))
             } else if base == "abstract" {
@@ -420,28 +472,12 @@ nonisolated enum VisualScanner {
                 } else {
                     elements.append(hiddenLine(for: command, in: string))
                 }
-            } else if let entry = catalog.entry(for: name) {
-                if isBegin {
-                    var labelRange = command
-                    var text = entry.title
-                    var title: String?
-                    if let optional = optionalArgument(at: NSMaxRange(command), in: string) {
-                        title = OutlineParser.cleanTitle(string.substring(with: NSRange(location: optional.location + 1, length: optional.length - 2)))
-                        labelRange = NSRange(location: command.location, length: NSMaxRange(optional) - command.location)
-                    }
-                    if entry.style == .proof, let proof = title {
-                        // \begin{proof}[Proof of the lemma] replaces the word.
-                        text = proof
-                        title = nil
-                    }
-                    let label = VisualLabel(range: labelRange, text: text, kind: .block(entry.style, title: title))
-                    elements.append(VisualElement(range: labelRange, label: label))
-                } else if entry.style == .proof {
-                    let label = VisualLabel(range: command, text: "∎", kind: .inline(bold: false))
-                    elements.append(VisualElement(range: command, label: label))
-                } else {
-                    elements.append(hiddenLine(for: command, in: string))
+            } else if let signature = catalog.plain[name] {
+                var marker = command
+                if isBegin, let (_, end) = LayoutScanner.read(signature, from: NSMaxRange(command), in: string, end: string.length) {
+                    marker.length = end - command.location
                 }
+                elements.append(hiddenLine(for: marker, in: string))
             }
         }
         return elements
@@ -450,7 +486,7 @@ nonisolated enum VisualScanner {
     /// Hides a `\begin{…}` or `\end{…}` marker. When it's alone on its line the whole line
     /// goes, so lists and quotes read without gaps.
     private static func hiddenLine(for command: NSRange, in string: NSString) -> VisualElement {
-        let line = string.lineRange(for: NSRange(location: command.location, length: 0))
+        let line = string.lineRange(for: command)
         let before = string.substring(with: NSRange(location: line.location, length: command.location - line.location))
         let afterStart = NSMaxRange(command)
         let after = string.substring(with: NSRange(location: afterStart, length: NSMaxRange(line) - afterStart))
@@ -481,14 +517,14 @@ nonisolated enum VisualScanner {
         }
     }
 
-    private static func letters(_ number: Int, uppercase: Bool) -> String {
+    static func letters(_ number: Int, uppercase: Bool) -> String {
         let scalar = Unicode.Scalar(UInt8((uppercase ? 64 : 96) + min(max(number, 1), 26)))
         return String(Character(scalar))
     }
 
-    private static func roman(_ number: Int) -> String {
-        let values: [(Int, String)] = [(10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
-        var remaining = min(max(number, 1), 39)
+    static func roman(_ number: Int) -> String {
+        let values: [(Int, String)] = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
+        var remaining = min(max(number, 1), 3999)
         var result = ""
         for (value, numeral) in values {
             while remaining >= value {
@@ -536,6 +572,19 @@ nonisolated enum VisualScanner {
     }
 
     // MARK: Included files
+
+    private static let graphicsFoldersPattern = regex(#"\\graphicspath\s*\{((?:\s*\{[^{}]*\})+)\s*\}"#)
+
+    /// The folders of the last `\graphicspath{{Figures/}{Plots/}}` in `string`.
+    static func graphicsFolders(in string: NSString) -> [String] {
+        let whole = NSRange(location: 0, length: string.length)
+        let match = graphicsFoldersPattern.matches(in: string as String, range: whole).last { !isCommentedOut($0.range.location, in: string) }
+        guard let match else { return [] }
+        return string.substring(with: match.range(at: 1))
+            .split(whereSeparator: { $0 == "{" || $0 == "}" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
 
     /// The paths of the files the body includes with `\input`, `\include` or `\subfile`,
     /// as written.
@@ -615,13 +664,15 @@ nonisolated enum VisualScanner {
     }
 
     /// A `[…]` argument starting at `location`, including the brackets.
-    private static func optionalArgument(at location: Int, in string: NSString) -> NSRange? {
+    private static func optionalArgument(at position: Int, in string: NSString, overLines: Bool = false) -> NSRange? {
+        var location = position
+        while overLines, location < string.length, string.character(at: location) == Char.space { location += 1 }
         guard location < string.length, string.character(at: location) == Char.openBracket else { return nil }
         var depth = 0
         var index = location
         while index < string.length {
             let character = string.character(at: index)
-            if character == Char.newline { return nil }
+            if character == Char.newline, !overLines || index + 1 < string.length && string.character(at: index + 1) == Char.newline { return nil }
             if character == Char.openBrace { depth += 1 }
             if character == Char.closeBrace { depth -= 1 }
             if character == Char.closeBracket && depth == 0 {

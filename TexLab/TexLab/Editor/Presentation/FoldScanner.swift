@@ -74,7 +74,7 @@ nonisolated struct FoldableRegion: Sendable, Equatable {
             caption.map { String(localized: "Table: \($0)") } ?? String(localized: "Table")
         case "tikzpicture", "circuitikz", "forest": String(localized: "Drawing")
         case "tabular", "tabular*", "tabularx", "tabulary", "longtable": String(localized: "Table")
-        case "itemize", "enumerate", "description": String(localized: "List")
+        case "itemize", "enumerate", "description", "itemize*", "enumerate*", "description*": String(localized: "List")
         case "abstract": String(localized: "Abstract")
         case "verbatim", "lstlisting", "minted": String(localized: "Code")
         default:
@@ -124,9 +124,9 @@ nonisolated enum FoldScanner {
     private static let captionPattern = try! NSRegularExpression(pattern: #"\\caption(?:\[[^\]\n]*\])?\{"#)
     private static let graphicsPattern = try! NSRegularExpression(pattern: #"\\includegraphics\*?(?:\[[^\]]*\])?\{([^{}]+)\}"#)
 
-    static func scan(_ text: String) -> [FoldableRegion] {
+    static func scan(_ text: String, definitions: String = "") -> [FoldableRegion] {
         let string = text as NSString
-        let catalog = TheoremCatalog(string)
+        let catalog = VisualCatalog(string, definitions: definitions)
         var open: [(name: String, location: Int)] = []
         var regions: [FoldableRegion] = []
 
@@ -164,17 +164,11 @@ nonisolated enum FoldScanner {
 
     /// "Lemma", or "Lemma: Zorn" for `\begin{lemma}[Zorn]`; a proof's title replaces the
     /// word, as in print.
-    private static func blockTitle(for name: String, in string: NSString, range: NSRange, catalog: TheoremCatalog) -> String? {
-        guard let entry = catalog.entry(for: name) else { return nil }
+    private static func blockTitle(for name: String, in string: NSString, range: NSRange, catalog: VisualCatalog) -> String? {
+        guard let theorem = catalog.theorem(for: name) else { return nil }
         let start = range.location + ("\\begin{\(name)}" as NSString).length
-        guard start < NSMaxRange(range), string.character(at: start) == Char.openBracket else { return entry.title }
-        let line = string.lineRange(for: NSRange(location: start, length: 0))
-        let limit = min(NSMaxRange(line), NSMaxRange(range))
-        let close = string.range(of: "]", options: [.backwards], range: NSRange(location: start, length: limit - start))
-        guard close.location != NSNotFound else { return entry.title }
-        let title = OutlineParser.cleanTitle(string.substring(with: NSRange(location: start + 1, length: close.location - start - 1)))
-        guard !title.isEmpty else { return entry.title }
-        return entry.style == .proof ? title : "\(entry.title): \(title)"
+        let heading = catalog.heading(of: theorem, at: start, in: string)
+        return heading.title.map { "\(heading.text): \($0)" } ?? heading.text
     }
 
     // MARK: - Preamble

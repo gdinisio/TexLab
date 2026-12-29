@@ -291,6 +291,8 @@ enum FoldChip {
 /// control glyph as wide as the drawing; line breaks inside get zero advancement, and the
 /// line grows to fit the drawing's height.
 final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    /// The font of the text, which labels are measured and drawn in.
+    var labelFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     /// Sorted by location, never overlapping.
     private(set) var replacements: [Replacement] = []
     /// Where each replacement was last drawn, by anchor location, in text view coordinates.
@@ -604,9 +606,7 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
         guard !replacements.isEmpty, let textContainer = textContainers.first else { return }
         let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
-        let font = (textStorage?.length ?? 0) > 0
-            ? (textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont) ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-            : NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+        let font = labelFont
 
         for replacement in replacements(anchoredIn: characters) where !replacement.isHidden {
             let glyph = glyphIndexForCharacter(at: replacement.range.location)

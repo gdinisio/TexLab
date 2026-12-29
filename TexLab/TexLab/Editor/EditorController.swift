@@ -207,6 +207,10 @@ final class EditorController {
         textView?.setInclusionPreviews(previews)
     }
 
+    func setVisualDefinitions(_ definitions: String) {
+        textView?.setVisualDefinitions(definitions)
+    }
+
     func setVisualElements(_ elements: [VisualElement]) {
         textView?.setVisualElements(elements)
     }

@@ -81,6 +81,7 @@ nonisolated enum MathScanner {
     /// typeset.
     static func blocks(in string: NSString, range: NSRange, excluding excluded: [NSRange]) -> [MathRegion] {
         var blocks: [MathRegion] = []
+        let settings = tableSettings(in: string, range: range, excluding: excluded)
         for float in environments(floatPattern, in: string, range: range, excluding: excluded) {
             // The float's placement, such as [htbp] or [H], doesn't matter on its own.
             var bodyStart = float.contentStart
@@ -104,7 +105,7 @@ nonisolated enum MathScanner {
                 contentRange: NSRange(location: bodyStart, length: float.contentEnd - bodyStart),
                 isDisplay: true,
                 standsAlone: isAloneOnItsLines(float.whole, in: string),
-                snippet: "\\begin{minipage}{\\linewidth}\\TexLabFloat{\(kind)}\n" + body + "\n\\end{minipage}",
+                snippet: settings(float.whole.location) + "\\begin{minipage}{\\linewidth}\\TexLabFloat{\(kind)}\n" + body + "\n\\end{minipage}",
                 isBlock: true,
                 isFloat: true
             ))
@@ -115,12 +116,47 @@ nonisolated enum MathScanner {
                 contentRange: NSRange(location: block.contentStart, length: block.contentEnd - block.contentStart),
                 isDisplay: true,
                 standsAlone: isAloneOnItsLines(block.whole, in: string),
-                snippet: string.substring(with: block.whole).trimmingCharacters(in: .whitespacesAndNewlines),
+                snippet: settings(block.whole.location) + string.substring(with: block.whole).trimmingCharacters(in: .whitespacesAndNewlines),
                 isBlock: true
             ))
         }
         return blocks.sorted {
             $0.range.location != $1.range.location ? $0.range.location < $1.range.location : $0.range.length > $1.range.length
+        }
+    }
+
+    private static let settingPattern = try! NSRegularExpression(
+        pattern: #"\\(begin|end)\s*\{|\\renewcommand\*?\s*(?:\{\s*\\arraystretch\s*\}|\\arraystretch)\s*\{[^{}\n]*\}|\\(?:setlength|addtolength)\s*(?:\{\s*\\(?:tabcolsep|arrayrulewidth|extrarowheight)\s*\}|\\(?:tabcolsep|arrayrulewidth|extrarowheight))\s*\{[^{}\n]*\}"#
+    )
+
+    /// Finds the table settings made in the text, such as `\renewcommand{\arraystretch}{1.3}`,
+    /// and gives the ones in force at a location, to typeset a table there with them.
+    private static func tableSettings(in string: NSString, range: NSRange, excluding excluded: [NSRange]) -> (Int) -> String {
+        guard string.range(of: "\\arraystretch", range: range).location != NSNotFound
+            || string.range(of: "\\tabcolsep", range: range).location != NSNotFound
+            || string.range(of: "\\arrayrulewidth", range: range).location != NSNotFound
+            || string.range(of: "\\extrarowheight", range: range).location != NSNotFound else { return { _ in "" } }
+        var settings: [(source: String, start: Int, end: Int)] = []
+        /// The settings made in each environment still open, which end with it.
+        var open: [[Int]] = [[]]
+        for match in settingPattern.matches(in: string as String, range: range) {
+            guard !excluded.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) else { continue }
+            if match.range(at: 1).location != NSNotFound {
+                if match.range(at: 1).length == 5 {
+                    open.append([])
+                } else if open.count > 1 {
+                    for index in open.removeLast() { settings[index].end = min(settings[index].end, match.range.location) }
+                }
+                continue
+            }
+            let start = NSMaxRange(match.range)
+            let groupEnd = LayoutScanner.closingBrace(from: start, in: string, limit: NSMaxRange(range)) ?? Int.max
+            open[open.count - 1].append(settings.count)
+            settings.append((string.substring(with: match.range), start, groupEnd))
+        }
+        return { location in
+            // A % ends each line, so none of them adds a space.
+            settings.filter { $0.start <= location && location < $0.end }.map { $0.source + "%\n" }.joined()
         }
     }
 

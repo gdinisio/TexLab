@@ -28,6 +28,11 @@ extension DocumentSession {
 
     /// Updates formulas and foldable environments from the current text.
     func updateLivePreview() {
+        let folders = graphicsFolders()
+        if folders != lastGraphicsFolders {
+            lastGraphicsFolders = folders
+            editor.forgetThumbnails()
+        }
         let regions = MathScanner.scan(text)
         editor.setMathRegions(regions)
         let string = text as NSString
@@ -35,10 +40,12 @@ extension DocumentSession {
         // Comments and verbatim text stay as source, like math.
         let scan = LaTeXTokenizer.scan(string, range: whole)
         let excluded = scan.regions.map(\.range) + scan.tokens.filter { $0.kind == .comment || $0.kind == .verbatim }.map(\.range)
-        let elements = VisualScanner.scan(string, range: whole, excluding: excluded)
+        let definitions = project?.visualDefinitions ?? ""
+        editor.setVisualDefinitions(definitions)
+        let elements = VisualScanner.scan(string, range: whole, excluding: excluded, catalog: VisualCatalog(string, definitions: definitions))
         updateInclusionPreviews(for: VisualScanner.inclusionPaths(in: elements))
         editor.setVisualElements(elements)
-        editor.setFoldableRegions(FoldScanner.scan(text))
+        editor.setFoldableRegions(FoldScanner.scan(text, definitions: definitions))
 
         if !hasScannedFolds {
             hasScannedFolds = true
@@ -276,11 +283,32 @@ extension DocumentSession {
     /// figure. TeX tries these extensions in this order when a path has none.
     private func resolveGraphicsPath(_ path: String) -> URL? {
         guard let directory = mathSourceDirectory else { return nil }
-        let base = path.hasPrefix("/") ? URL(filePath: path) : directory.appending(path: path)
-        let candidates = base.pathExtension.isEmpty
-            ? ["pdf", "png", "jpg", "jpeg"].map { base.appendingPathExtension($0) }
-            : [base]
-        return candidates.first { FileManager.default.fileExists(atPath: $0.filePath) }
+        func file(at base: URL) -> URL? {
+            // A name can have a dot in it and still need its extension: plot.v2.
+            let candidates = (base.pathExtension.isEmpty ? [] : [base])
+                + ["pdf", "png", "jpg", "jpeg"].map { base.appendingPathExtension($0) }
+            return candidates.first { FileManager.default.fileExists(atPath: $0.filePath) }
+        }
+        if path.hasPrefix("/") {
+            return file(at: URL(filePath: path))
+        }
+        if let found = file(at: directory.appending(path: path)) {
+            return found
+        }
+        for folder in graphicsFolders() {
+            let base = folder.hasPrefix("/") ? URL(filePath: folder) : directory.appending(path: folder)
+            if let found = file(at: base.appending(path: path)) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// The folders `\graphicspath` names, in the shown file or the main file's preamble.
+    private func graphicsFolders() -> [String] {
+        let own = VisualScanner.graphicsFolders(in: text as NSString)
+        if !own.isEmpty { return own }
+        return VisualScanner.graphicsFolders(in: (mathPreambleAndEngine().preamble ?? "") as NSString)
     }
 }
 

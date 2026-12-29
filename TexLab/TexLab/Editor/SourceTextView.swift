@@ -739,7 +739,12 @@ final class SourceTextView: NSTextView {
                 trackSelection(with: event)
             case .label(let label, _):
                 let end = NSMaxRange(label.range)
-                if case .inline = label.kind, end < (textStorage?.length ?? 0),
+                var isText = false
+                switch label.kind {
+                case .inline, .item: isText = true
+                default: break
+                }
+                if isText, end < (textStorage?.length ?? 0),
                    textStorage?.mutableString.character(at: end) == Char.space {
                     // Clicking a bullet or number starts typing in the item.
                     setSelectedRange(NSRange(location: end + 1, length: 0))

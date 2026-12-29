@@ -31,6 +31,8 @@ extension SourceTextView {
         let font = highlighter.theme.font
         let lineHeight = manager.defaultLineHeight(for: font) * (highlighter.theme.paragraphStyle.lineHeightMultiple > 0 ? highlighter.theme.paragraphStyle.lineHeightMultiple : 1)
         var replacements: [Replacement] = []
+        // What is drawn is drawn in the font it's measured in here.
+        manager.labelFont = font
 
         let availableWidth = presentationWidth
         let visibleFolds = outermostFolds
@@ -64,10 +66,16 @@ extension SourceTextView {
                 }
                 guard var label = element.label, !isCollapsed(label.range) else { continue }
                 var image: NSImage?
-                if case .picture(let path) = label.kind {
-                    guard configuration.showsImages else { continue }
-                    image = thumbnail(for: path)
-                    guard image != nil else { continue }
+                if case .picture(let path, _) = label.kind {
+                    let found = thumbnail(for: path)
+                    if configuration.showsImages, found != nil {
+                        image = found
+                    } else {
+                        // Its name, marked when there's no such file.
+                        let name = (path as NSString).lastPathComponent
+                        label.text = found == nil ? String(localized: "\(name) not found") : name
+                        label.kind = .chip(systemImage: found == nil ? "exclamationmark.triangle" : "photo")
+                    }
                 } else if case .inclusion(let path) = label.kind {
                     (label, image) = resolvedInclusion(label, path: path)
                 }
@@ -299,6 +307,16 @@ extension SourceTextView {
         mathRegions = regions
         editingPreviewRegionsDidChange()
         updatePresentation()
+    }
+
+    /// Updates the theorems and lists the project's other files define, which decide how
+    /// this one's are laid out.
+    func setVisualDefinitions(_ definitions: String) {
+        guard definitions != highlighter.definitions, let storage = textStorage, storage.editedMask.isEmpty, !hasMarkedText() else { return }
+        highlighter.definitions = definitions
+        if configuration.stylesFormatting {
+            highlighter.highlightAll(storage)
+        }
     }
 
     /// Updates the visual elements found in the source.

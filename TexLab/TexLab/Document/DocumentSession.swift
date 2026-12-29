@@ -76,6 +76,9 @@ final class DocumentSession {
     var log = ""
     var console = ""
 
+    /// The `\graphicspath` folders pictures were last looked for in.
+    @ObservationIgnored var lastGraphicsFolders: [String] = []
+
     // MARK: Editor mode
 
     /// Whether the shown file's preamble is collapsed; nil when it has none.

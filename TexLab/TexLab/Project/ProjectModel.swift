@@ -213,6 +213,8 @@ nonisolated struct ProjectSnapshot: Sendable, Equatable {
     var verbatimEnvironments: Set<String> = []
     /// Environments the project's other files and packages define.
     var environments: Set<String> = []
+    /// The definitions of theorems and lists in the project's other files, as written.
+    var visualDefinitions = ""
     /// The main file's `\title`, for the Welcome window.
     var title: String?
     /// The main file and the files it includes, in reading order, then its bibliographies.
@@ -274,6 +276,7 @@ nonisolated enum ProjectIndex {
         var commands: [CommandDefinition] = []
         var verbatimEnvironments: Set<String> = []
         var environments: Set<String> = []
+        var definitions: [(file: URL, isMain: Bool, source: String)] = []
         let current = SourceMap.canonicalPath(documentURL)
         for file in tree.files {
             switch file.kind {
@@ -283,12 +286,14 @@ nonisolated enum ProjectIndex {
                     commands += DefinitionFinder.commandDefinitions(in: other, file: file.url)
                     environments.formUnion(DefinitionFinder.environmentDefinitions(in: other))
                     verbatimEnvironments.formUnion(LiveChecker.verbatimEnvironmentDefinitions(in: other))
+                    definitions.append((file.url, isMainDocument(other), VisualCatalog.definitionSource(in: other)))
                 }
             case .package where ["sty", "cls"].contains(file.url.pathExtension.lowercased()):
                 if let package = read(file.url) {
                     commands += DefinitionFinder.commandDefinitions(in: package, file: file.url)
                     environments.formUnion(DefinitionFinder.environmentDefinitions(in: package))
                     verbatimEnvironments.formUnion(LiveChecker.verbatimEnvironmentDefinitions(in: package))
+                    definitions.append((file.url, false, VisualCatalog.definitionSource(in: package)))
                 }
             case .bibliography:
                 if let database = read(file.url) {
@@ -304,6 +309,11 @@ nonisolated enum ProjectIndex {
         let mainText = mainFile.flatMap { main in
             SourceMap.canonicalPath(main) == current ? text : read(main)
         }
+        // The main file's own come last and win; other documents in the folder have nothing to
+        // do with this one.
+        let mainPath = mainFile.map(SourceMap.canonicalPath)
+        let used = definitions.filter { !$0.isMain && !$0.source.isEmpty }
+            + definitions.filter { $0.isMain && SourceMap.canonicalPath($0.file) == mainPath && !$0.source.isEmpty }
         let structure = mainFile.map { main in
             DocumentStructure.build(main: main) { url in
                 SourceMap.canonicalPath(url) == current ? text : read(url)
@@ -319,6 +329,7 @@ nonisolated enum ProjectIndex {
             commands: commands,
             verbatimEnvironments: verbatimEnvironments,
             environments: environments,
+            visualDefinitions: used.map(\.source).joined(separator: "\n"),
             title: mainText.flatMap(title(in:)),
             parts: structure?.parts ?? [],
             outline: structure?.outline ?? []

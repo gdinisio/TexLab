@@ -109,10 +109,13 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     have a coloured bar beside their indented text and a heading with their title: indigo
     for results, blue for definitions, green for examples, orange for exercises, grey for
     remarks, and a quieter one for proofs, which end with ∎. The usual names and short
-    forms (`thm`, `defn`, …) are known, and so are those the file defines with
-    `\newtheorem` or `\declaretheorem`.
+    forms (`thm`, `defn`, …) are known, and so are those the project defines, in the file
+    shown, the main file or a package of its own: with `\newtheorem`, `\declaretheorem`,
+    `\newtcbtheorem`, `\newmdtheoremenv`, `\newtcolorbox` or `\newenvironment`.
   - Lists show bullets (•, –, ∗, ·) and numbers (1., (a), i., A.) in place of `\item`,
-    with the `\begin{itemize}` lines hidden; quote and center markers are hidden too.
+    with the `\begin{itemize}` lines hidden, and items hang beside them. Labels are the
+    document's own: `[label=(\roman*)]`, the short `[(a)]`, `start`, `resume`, `\setlist`,
+    `\newlist` and `\labelenumi` all count. The quote and center markers are hidden too.
   - Layout commands show as what they do. `\smallskip`, `\medskip`, `\bigskip`, `\vspace`
     and `\vfill` leave their space; `\\`, `\newline` and `\par` break the line; `\quad`,
     `\hspace`, `\hfill`, `~` and `\,` leave room on it; `\rule` and `\hrule` draw a line.
@@ -124,7 +127,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     `\underline` and `\sout` style their argument, nesting like in TeX.
   - `\ref`, `\eqref`, `\cref`, `\cite` (and variants) and `\label` show as chips;
     `\url` and `\href` as links; footnotes in small grey text.
-  - `\includegraphics` shows the image itself; `---`, `--`, ``` `` ```, `''`, `\ldots`,
+  - `\includegraphics` shows the image itself, found through `\graphicspath` and at the
+    `width` it's given, or a note that it can't be found; `---`, `--`, ``` `` ```, `''`, `\ldots`,
     `\LaTeX` and escapes such as `\&` show as the characters they produce.
   - TikZ drawings (`tikzpicture`, `circuitikz`, `forest`) and tables (`tabular`,
     `tabular*`, `tabularx`, `tabulary`) show typeset, with the document's own preamble,
@@ -528,7 +532,9 @@ TexLab/TexLab/
   vector page it is, never through a cached bitmap, and the layout manager places them on
   whole pixels. `LayoutScanner` reads the commands that lay text out and says what each does
   — room between lines or on one, a line break, a rule, an alignment, a type size — which
-  the layout manager and `SyntaxHighlighter` then do. `VisualBlockScanner` finds the theorem-like blocks, whose paragraphs
+  the layout manager and `SyntaxHighlighter` then do. `VisualCatalog` knows the theorems and lists
+  the project defines; the project scan collects their definitions from its other files.
+  `VisualBlockScanner` finds the theorem-like blocks, whose paragraphs
   `SyntaxHighlighter` indents and spaces and whose bars the layout manager draws.
 - **Live preview in the editor** — `MathScanner`, `VisualScanner` and `FoldScanner` (in
   `Editor/Presentation/`) find formulas and foldable environments after each pause in

@@ -3,6 +3,26 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.52 — Every label and every theorem
+
+- **List labels are the document's own.** `[label=(\roman*)]` no longer shows as text: it
+  numbers the items (i), (ii). So do the short `[(a)]` and `[Step 1:]`, labels that build on
+  the list around them, `start` and `resume`, symbols such as `\ding{51}`, and what
+  `\setlist`, `\newlist` or `\labelenumi` set for every list. Items hang beside their labels.
+- **Every theorem the project defines.** Blocks made with `\newtheorem`, `\declaretheorem`,
+  `\newtcbtheorem`, `\newmdtheoremenv`, `\newtcolorbox`, `\newenvironment` and the like show
+  as blocks with their titles, also when the main file or a package of the project defines
+  them. Their colour follows their name, in several languages, or their `\theoremstyle`.
+- **"Proof" in full.** Headings, bullets and numbers were measured in the text's font and
+  drawn in the code font, which cut "Proof" to "Pro…" and crowded numbers against the text.
+  The ∎ that ends a proof is at the trailing edge.
+- **Definitions in the text are hidden.** `\renewcommand{\arraystretch}{1.3}` and others
+  don't show, and table settings made in the text now apply to the typeset table.
+- **Images are found.** `\graphicspath` is followed, so pictures in `Figures/` show, at the
+  `width` they're given. One that isn't there says so instead of showing its command.
+- **No ragged lines.** Spaces that indent the source no longer shift lines of text.
+- Fixed in v1.51's work: a setting written over several lines is now hidden whole.
+
 ## v1.51 — Layout you see, not commands
 
 - **Layout commands show as what they do.** In the Visual editor `\medskip`, `\vspace{1cm}`

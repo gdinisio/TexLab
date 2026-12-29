@@ -75,6 +75,8 @@ nonisolated struct VisualAlignment: Sendable, Equatable {
         case trailing
         /// Set in from both sides, as quotations are.
         case quoted
+        /// A list, whose items hang beside their bullets or numbers.
+        case list
         /// A table or drawing, whose source stays lined up at the leading edge.
         case source
     }
@@ -156,6 +158,13 @@ nonisolated enum LayoutScanner {
         all["addcontentsline"] = "mmm"
         all["captionsetup"] = "om"
         all["rule"] = "omm"
+        // Definitions say nothing themselves.
+        for (name, signature) in VisualCatalog.signatures { all[name] = signature }
+        for name in ["newcommand", "providecommand", "DeclareRobustCommand"] { all[name] = "moom" }
+        for name in ["tikzset", "pgfplotsset", "lstset", "graphicspath", "usetikzlibrary", "tcbset", "mdfsetup"] { all[name] = "m" }
+        all["DeclareMathOperator"] = "mm"
+        all["definecolor"] = "mmm"
+        all["newcounter"] = "mo"
         return all
     }()
 
@@ -172,18 +181,35 @@ nonisolated enum LayoutScanner {
 
     /// Commands whose arguments aren't text, so nothing in them is layout.
     private static let opaqueCommands: Set<String> = LaTeXLanguage.referenceCommands.union([
-        "begin", "end", "href", "graphicspath", "newcommand", "renewcommand", "providecommand", "DeclareRobustCommand",
-        "newenvironment", "renewenvironment", "newtheorem", "declaretheorem", "def", "tikzset", "pgfplotsset", "lstset", "definecolor",
+        "begin", "end", "href", "def",
     ])
 
     /// Environments that lay their source out in columns, where `\\` and spaces belong to
     /// the source.
-    private static let sourceEnvironments: Set<String> = [
+    static let sourceEnvironments: Set<String> = [
         "tabular", "tabularx", "tabulary", "longtable", "supertabular", "tblr", "longtblr", "tabbing", "array", "tikzpicture",
         "circuitikz", "forest", "picture", "axis", "algorithmic", "algorithm", "algorithm2e",
     ]
     private static let floats: Set<String> = ["figure", "table", "wrapfigure", "wraptable", "subfigure", "subtable"]
     private static let quotes: Set<String> = ["quote", "quotation", "verse"]
+
+    private static let prosePattern = try! NSRegularExpression(
+        pattern: #"^(?:[A-Za-z]|\\(?:part|chapter|section|subsection|subsubsection|paragraph|begin|item)\b)"#, options: [.anchorsMatchLines]
+    )
+
+    private static let definitionPattern = try! NSRegularExpression(
+        pattern: #"^\\(?:(?:re)?newcommand|providecommand|DeclareMathOperator|usepackage|RequirePackage|Provides(?:Package|Class)|newtheorem|(?:re)?newenvironment|def|setlist|hypersetup)(?![A-Za-z])"#,
+        options: [.anchorsMatchLines]
+    )
+
+    /// Whether the file is only settings and definitions, such as a preamble kept apart. It
+    /// shows its source: it would look empty otherwise.
+    private static func isPreamble(_ string: NSString) -> Bool {
+        let whole = NSRange(location: 0, length: string.length)
+        return string.range(of: "\\begin{document}").location == NSNotFound
+            && definitionPattern.firstMatch(in: string as String, range: whole) != nil
+            && prosePattern.firstMatch(in: string as String, range: whole) == nil
+    }
 
     private static let environmentPattern = try! NSRegularExpression(
         pattern: #"\\(begin|end)\s*\{([^{}\n]+)\}|\\(centering|raggedleft)(?![A-Za-z@])"#
@@ -342,31 +368,40 @@ nonisolated enum LayoutScanner {
     }
 
     /// Reads the arguments `signature` describes, without their delimiters, and where they
-    /// end; nil if one that is needed isn't there.
-    private static func read(_ signature: String, from start: Int, in string: NSString, end: Int) -> (values: [String?], end: Int)? {
+    /// end; nil if one that is needed isn't there. With `overLines` they can be on lines of
+    /// their own, as definitions often are.
+    static func read(_ signature: String, from start: Int, in string: NSString, end: Int, overLines: Bool = false) -> (values: [String?], end: Int)? {
         var values: [String?] = []
         var index = start
         for kind in signature {
             var next = index
-            while next < end, string.character(at: next) == Char.space || string.character(at: next) == Char.tab { next += 1 }
+            var isNewLine = false
+            while next < end {
+                let c = string.character(at: next)
+                if c == Char.space || c == Char.tab {
+                    next += 1
+                } else if overLines, c == Char.newline, !isNewLine {
+                    isNewLine = true
+                    next += 1
+                } else if overLines, c == Char.percent, !isNewLine {
+                    while next < end, string.character(at: next) != Char.newline { next += 1 }
+                } else {
+                    break
+                }
+            }
             switch kind {
             case "d", "r":
                 guard let match = dimensionPattern.firstMatch(in: string as String, range: NSRange(location: index, length: end - index)) else { return nil }
                 values.append(string.substring(with: match.range).trimmingCharacters(in: CharacterSet(charactersIn: " =\n\t")))
                 index = NSMaxRange(match.range)
             case "o":
-                guard next < end, string.character(at: next) == Char.openBracket else {
+                guard next < end, string.character(at: next) == Char.openBracket,
+                      let close = closingBracket(from: next + 1, in: string, limit: end) else {
                     values.append(nil)
                     continue
                 }
-                let line = string.lineRange(for: NSRange(location: next, length: 0))
-                let close = string.range(of: "]", range: NSRange(location: next, length: min(NSMaxRange(line), end) - next))
-                guard close.location != NSNotFound else {
-                    values.append(nil)
-                    continue
-                }
-                values.append(string.substring(with: NSRange(location: next + 1, length: close.location - next - 1)))
-                index = NSMaxRange(close)
+                values.append(string.substring(with: NSRange(location: next + 1, length: close - next - 1)))
+                index = close + 1
             default:
                 // A command can stand for a braced argument: \setlength\parindent{0pt}.
                 if let name = commandName(at: next, in: string, end: end) {
@@ -396,6 +431,27 @@ nonisolated enum LayoutScanner {
             }
         }
         return index
+    }
+
+    /// The `]` that closes the optional argument whose text starts at `start`, outside any
+    /// braces and before the paragraph ends.
+    private static func closingBracket(from start: Int, in string: NSString, limit: Int) -> Int? {
+        var depth = 0
+        var index = start
+        while index < min(limit, start + longestGroup) {
+            switch string.character(at: index) {
+            case Char.backslash: index += 1
+            case Char.openBrace: depth += 1
+            case Char.closeBrace:
+                depth -= 1
+                if depth < 0 { return nil }
+            case Char.closeBracket where depth == 0: return index
+            case Char.newline where index + 1 < limit && string.character(at: index + 1) == Char.newline: return nil
+            default: break
+            }
+            index += 1
+        }
+        return nil
     }
 
     /// How far a group is followed, so an unclosed one can't slow typing down.
@@ -484,6 +540,7 @@ nonisolated enum LayoutScanner {
     /// The layout commands in `range`, as what they do. Those that follow one another are
     /// one element, and a line with nothing else on it leaves only its space.
     static func elements(in string: NSString, range: NSRange, excluding excluded: Exclusions) -> [VisualElement] {
+        guard !isPreamble(string) else { return [] }
         var exclusions = excluded
         exclusions.insert(sourceRanges(in: string))
         var elements: [VisualElement] = []
@@ -508,7 +565,8 @@ nonisolated enum LayoutScanner {
                 default: break
                 }
             }
-            let line = string.lineRange(for: NSRange(location: first.core.location, length: 0))
+            // A definition can go on over several lines.
+            let line = string.lineRange(for: NSUnionRange(first.core, last.core))
             let isLeading = isBlank(from: line.location, to: first.core.location, in: string)
             var end = NSMaxRange(last.range)
             // A % at the end of the line only hides the line break from TeX.
@@ -572,6 +630,25 @@ nonisolated enum LayoutScanner {
             }
         }
         finishGroup()
+        elements += indentation(in: string, range: range, excluding: exclusions)
+        return elements
+    }
+
+    /// The spaces that indent the source, which TeX ignores.
+    private static func indentation(in string: NSString, range: NSRange, excluding exclusions: Exclusions) -> [VisualElement] {
+        var elements: [VisualElement] = []
+        var index = string.lineRange(for: NSRange(location: range.location, length: 0)).location
+        let end = NSMaxRange(range)
+        while index < end {
+            let start = index
+            while index < end, string.character(at: index) == Char.space || string.character(at: index) == Char.tab { index += 1 }
+            let indent = NSRange(location: start, length: index - start)
+            if start >= range.location, indent.length > 0, index < end, !Char.isWhitespace(string.character(at: index)), !exclusions.overlaps(indent) {
+                elements.append(VisualElement(range: indent, hidden: [indent]))
+            }
+            index = NSMaxRange(string.lineRange(for: NSRange(location: index, length: 0)))
+            if index == start { break }
+        }
         return elements
     }
 
@@ -598,13 +675,27 @@ nonisolated enum LayoutScanner {
 
     // MARK: - Paragraphs
 
+    /// Whether the text shown at `location`, the start of a line, starts with an `\item`:
+    /// the line's own, or the next one's when the line is a hidden `\begin` or `\end`.
+    static func startsWithItem(at location: Int, in string: NSString) -> Bool {
+        var start = location
+        for _ in 0..<8 where start < string.length {
+            let line = string.lineRange(for: NSRange(location: start, length: 0))
+            let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.hasPrefix("\\item"), !text.hasPrefix("\\itemsep") { return true }
+            guard text.hasPrefix("\\begin{") || text.hasPrefix("\\end{") else { return false }
+            start = NSMaxRange(line)
+        }
+        return false
+    }
+
     private static func sourceRanges(in string: NSString) -> [NSRange] {
         alignments(in: string).filter { $0.kind == .source }.map(\.range)
     }
 
     /// The paragraphs the body sets centred, at the trailing edge or as quotations, and the
     /// tables and drawings among them.
-    static func alignments(in string: NSString) -> [VisualAlignment] {
+    static func alignments(in string: NSString, catalog: VisualCatalog? = nil) -> [VisualAlignment] {
         let bodyStart = VisualScanner.bodyStart(in: string)
         let body = NSRange(location: bodyStart, length: string.length - bodyStart)
         var open: [(name: String, location: Int)] = []
@@ -651,7 +742,8 @@ nonisolated enum LayoutScanner {
                 if isBegin { verbatim = fullName }
                 continue
             }
-            let name = fullName.hasSuffix("*") ? String(fullName.dropLast()) : fullName
+            let list = catalog?.list(for: fullName)
+            let name = fullName.hasSuffix("*") && list == nil ? String(fullName.dropLast()) : fullName
             if isBegin {
                 open.append((name, location))
                 continue
@@ -667,6 +759,14 @@ nonisolated enum LayoutScanner {
                 add(.centred, from: start, to: location)
             } else if name == "flushright" {
                 add(.trailing, from: start, to: location)
+            } else if let list {
+                if !list.isInline { add(.list, from: start, to: location) }
+            } else if let catalog, catalog.theorem(for: fullName)?.style == .proof {
+                // The mark that ends a proof is at the trailing edge, as in print.
+                let line = string.lineRange(for: match.range)
+                if isBlank(from: line.location, to: location, in: string), isBlank(from: NSMaxRange(match.range), to: NSMaxRange(line), in: string) {
+                    found.append(VisualAlignment(range: line, kind: .trailing))
+                }
             } else if quotes.contains(name) {
                 add(.quoted, from: start, to: location)
             } else if sourceEnvironments.contains(name) {

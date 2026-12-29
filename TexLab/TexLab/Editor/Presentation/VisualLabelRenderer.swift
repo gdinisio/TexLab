@@ -22,6 +22,10 @@ enum VisualLabelRenderer {
             let text = inlineText(label.text, font: font, bold: bold)
             // A little spare width, so rounding can never clip the last letter.
             return (CGSize(width: ceil(text.size().width) + 2, height: ceil(font.ascender - font.descender)), -font.descender)
+        case .item(let bold):
+            let text = inlineText(label.text, font: font, bold: bold)
+            let space = (" " as NSString).size(withAttributes: [.font: font]).width
+            return (CGSize(width: max(ceil(text.size().width) + 2, SyntaxTheme.listHang(font) - space), height: ceil(font.ascender - font.descender)), -font.descender)
         case .space(let space):
             return (CGSize(width: min(CGFloat(space.horizontal) * font.pointSize / 10, availableWidth / 2), height: 0), 0)
         case .rule(let width, let height):
@@ -64,9 +68,15 @@ enum VisualLabelRenderer {
                 height += authorLine.size().height + 4
             }
             return (CGSize(width: ceil(min(width, availableWidth)), height: ceil(height)), 6)
-        case .picture:
+        case .picture(_, let width):
             guard let image, image.size.width > 0, image.size.height > 0 else {
                 return (.zero, 0)
+            }
+            if let width, width.points > 0 || width.fraction > 0 {
+                // As wide as the document asks, as long as it fits the editor.
+                let wanted = CGFloat(width.points) * font.pointSize / 10 + CGFloat(width.fraction) * availableWidth
+                let scale = min(min(wanted, availableWidth - 2) / image.size.width, lineHeight * 24 / image.size.height)
+                return (CGSize(width: floor(image.size.width * scale), height: ceil(image.size.height * scale) + 8), 4)
             }
             let maxHeight = lineHeight * 12
             let maxWidth = min(availableWidth * 0.9, 520)
@@ -77,7 +87,7 @@ enum VisualLabelRenderer {
 
     static func draw(_ label: VisualLabel, image: NSImage?, in rect: NSRect, font: NSFont) {
         switch label.kind {
-        case .inline(let bold):
+        case .inline(let bold), .item(let bold):
             let text = inlineText(label.text, font: font, bold: bold)
             drawOnBaseline(text, font: font, in: rect, descent: -font.descender)
         case .space:

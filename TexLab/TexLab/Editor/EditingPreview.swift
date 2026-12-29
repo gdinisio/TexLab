@@ -256,7 +256,7 @@ extension SourceTextView {
         // A picture, or a file holding a figure, drawing or table.
         for element in visualElements where touches(element.range) {
             switch element.label?.kind {
-            case .picture(let path)?:
+            case .picture(let path, _)?:
                 if let image = thumbnail(for: path) {
                     return (element.range, editingPreviewContent(forPicture: image))
                 }

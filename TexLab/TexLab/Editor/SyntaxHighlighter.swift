@@ -191,6 +191,11 @@ struct SyntaxTheme {
     /// How far a theorem-like block's text is indented, for the bar beside it.
     static let blockIndent: CGFloat = 16
 
+    /// How far a list's text is set in from its bullets and numbers.
+    static func listHang(_ font: NSFont) -> CGFloat {
+        (font.pointSize * 1.7).rounded()
+    }
+
     /// The chosen code font, or SF Mono when it isn't installed.
     static func codeFont(named name: String, size: CGFloat) -> NSFont {
         if !name.isEmpty, let font = NSFont(name: name, size: size) {
@@ -227,6 +232,8 @@ final class SyntaxHighlighter {
     /// Shows the arguments of `\emph`, `\textbf` and similar commands in their style, for
     /// the live preview.
     var stylesFormatting = false
+    /// The theorems and lists the project's other files define, as `VisualCatalog` reads them.
+    var definitions = ""
     private var styledFonts: [String: NSFont] = [:]
     /// The theorem-like blocks of the text, in the Visual editor.
     private(set) var blocks: [VisualBlock] = []
@@ -267,8 +274,14 @@ final class SyntaxHighlighter {
     }
 
     private func scanParagraphs(of storage: NSTextStorage) {
-        blocks = stylesFormatting ? VisualBlockScanner.scan(storage.mutableString) : []
-        alignments = stylesFormatting ? LayoutScanner.alignments(in: storage.mutableString) : []
+        guard stylesFormatting else {
+            blocks = []
+            alignments = []
+            return
+        }
+        let catalog = VisualCatalog(storage.mutableString, definitions: definitions)
+        blocks = VisualBlockScanner.scan(storage.mutableString, catalog: catalog)
+        alignments = LayoutScanner.alignments(in: storage.mutableString, catalog: catalog)
     }
 
     private func apply(to storage: NSTextStorage, in region: NSRange) {
@@ -357,6 +370,10 @@ final class SyntaxHighlighter {
             }
         }
         for alignment in alignments where NSIntersectionRange(alignment.range, lines).length > 0 {
+            if alignment.kind == .list {
+                styleList(alignment, in: NSIntersectionRange(alignment.range, lines), of: string, change: change)
+                continue
+            }
             // Each paragraph keeps the rest of its style: a theorem in a centred part, say.
             var runs: [NSRange] = []
             storage.enumerateAttribute(.paragraphStyle, in: NSIntersectionRange(alignment.range, lines)) { _, run, _ in
@@ -368,6 +385,7 @@ final class SyntaxHighlighter {
                     case .centred: style.alignment = .center
                     case .trailing: style.alignment = .right
                     case .source: style.alignment = .natural
+                    case .list: break
                     case .quoted:
                         let indent = (theme.font.pointSize * 2).rounded()
                         style.firstLineHeadIndent += indent
@@ -382,6 +400,24 @@ final class SyntaxHighlighter {
                 style.paragraphSpacingBefore = (lineHeight * (heading.level <= 2 ? 0.7 : 0.45)).rounded()
                 style.paragraphSpacing = (lineHeight * 0.25).rounded()
             }
+        }
+    }
+
+    /// Sets a list in, its items hanging beside their labels. A list in another is set in
+    /// by both.
+    private func styleList(_ list: VisualAlignment, in range: NSRange, of string: NSString, change: (NSRange, (NSMutableParagraphStyle) -> Void) -> Void) {
+        let indent = (theme.font.pointSize * 0.5).rounded()
+        let hang = SyntaxTheme.listHang(theme.font)
+        let inner = alignments.filter { $0.kind == .list && $0.range.length < list.range.length && NSIntersectionRange($0.range, list.range).length > 0 }
+        var location = range.location
+        while location < NSMaxRange(range) {
+            let line = string.lineRange(for: NSRange(location: location, length: 0))
+            let isItem = !inner.contains { NSLocationInRange(line.location, $0.range) } && LayoutScanner.startsWithItem(at: line.location, in: string)
+            change(line) { style in
+                style.firstLineHeadIndent += isItem ? indent : indent + hang
+                style.headIndent += indent + hang
+            }
+            location = max(NSMaxRange(line), location + 1)
         }
     }
 
