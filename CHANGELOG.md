@@ -3,6 +3,11 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.54 — No crash at the end of a file
+
+- TexLab quit when the insertion point was at the very end of a file that doesn't end with
+  a line break: the current line highlight read past the last character.
+
 ## v1.53 — Nothing cut off
 
 - **Wide formulas fit.** Display maths wider than the text ran past the edge and was cut

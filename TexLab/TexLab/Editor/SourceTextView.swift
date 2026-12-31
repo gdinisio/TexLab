@@ -547,7 +547,8 @@ final class SourceTextView: NSTextView {
                 lineRect = lineRect.union(fragmentRect)
             }
             // The space around a heading or a block isn't part of its line.
-            if !lineRect.isNull, let style = storage.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle {
+            // Read at its start: at the end of the text there's no character at the insertion point.
+            if !lineRect.isNull, paragraph.location < storage.length, let style = storage.attribute(.paragraphStyle, at: paragraph.location, effectiveRange: nil) as? NSParagraphStyle {
                 let before = (paragraph.location > 0 ? style.paragraphSpacingBefore : 0)
                     + (presentationLayoutManager?.skipAbove(paragraph) ?? 0)
                 lineRect.origin.y += before
