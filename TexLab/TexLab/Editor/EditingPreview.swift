@@ -36,16 +36,15 @@ struct EditingPreviewContent {
 }
 
 // External TexLab specialist
-/// A small panel of Liquid Glass below the source being edited, with its typeset version, so
-/// the source and what it makes are both in view. The text makes room for it, so it never
+/// The typeset version of the source being edited, flat on the page below it, so the
+/// source and what it makes are both in view. The text makes room for it, so it never
 /// covers any. It follows each change, and shows the last version that typeset, dimmed,
 /// while TeX catches up. Clicks pass through it to the text.
 final class EditingPreviewView: NSView {
-    static let padding: CGFloat = 10
+    static let padding: CGFloat = 4
     /// Room for the progress or problem indicator beside the artwork.
     private static let indicatorWidth: CGFloat = 22
 
-    private let glass = NSGlassEffectView()
     private let container = FlippedView()
     private let artwork = ArtworkView()
     private let spinner = NSProgressIndicator()
@@ -53,13 +52,10 @@ final class EditingPreviewView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        glass.cornerRadius = 14
-        glass.frame = bounds
-        glass.autoresizingMask = [.width, .height]
+        // External TexLab specialist
         container.frame = bounds
         container.autoresizingMask = [.width, .height]
-        glass.contentView = container
-        addSubview(glass)
+        addSubview(container)
 
         container.addSubview(artwork)
         spinner.style = .spinning
@@ -138,9 +134,9 @@ private final class ArtworkView: NSView {
         case .math:
             Replacement.drawTinted(content.image, in: bounds, color: .labelColor)
         case .paper:
+            // External TexLab specialist
             RenderedPaper.draw(content.image, in: bounds)
         case .picture:
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).addClip()
             Artwork.draw(content.image, in: bounds)
         }
         context.endTransparencyLayer()

@@ -89,6 +89,9 @@ extension DocumentSession {
     /// The file a path in the document names, the way TeX looks for it: relative to the
     /// main file's folder, trying the usual extensions when the path has none.
     private func resolveFile(_ path: String, extensions: [String]) -> URL? {
+        // External TexLab specialist
+        // Pictures are also looked for in the folders \graphicspath names.
+        if extensions.contains("png"), let picture = resolveGraphicsPath(path) { return picture }
         let expanded = (path as NSString).expandingTildeInPath
         let base: URL
         if expanded.hasPrefix("/") {

@@ -83,7 +83,8 @@ final class Replacement {
         switch kind {
         case .math(let math, let region):
             if region.isBlock {
-                // Drawings and tables keep their colours, on paper so they read in Dark Mode.
+                // External TexLab specialist
+                // Drawings and tables keep their colours.
                 RenderedPaper.draw(math.image, in: rect)
             } else {
                 Self.drawTinted(math.image, in: rect.insetBy(dx: -bleed, dy: -bleed))
@@ -115,11 +116,11 @@ final class Replacement {
     }
 }
 
-/// A typeset drawing or table, shown on a small piece of white paper as it will be printed,
-/// so its colours stay true and it reads in Dark Mode too.
+// External TexLab specialist
+/// A typeset drawing or table, shown as part of the page, as it will be printed.
 enum RenderedPaper {
-    /// The margin of paper around the drawing.
-    static let padding: CGFloat = 8
+    /// The margin around the drawing.
+    static let padding: CGFloat = 4
 
     /// The size to draw artwork typeset at 10 pt, scaled like formulas to the editor's
     /// text, and made smaller if need be to fit the editor's width and a screenful.
@@ -131,22 +132,42 @@ enum RenderedPaper {
         return CGSize(width: ceil(size.width * fitted), height: ceil(size.height * fitted))
     }
 
-    /// Draws the paper filling `rect`, and the artwork inside its margin.
+    // External TexLab specialist
+    /// Draws the artwork on the page itself, without a card of its own. In Dark Mode black
+    /// turns white and colours keep their hue; artwork with a picture in it, which that
+    /// would spoil, is on white there.
     static func draw(_ image: NSImage, in rect: NSRect) {
-        let paper = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.12)
-        shadow.shadowOffset = NSSize(width: 0, height: -1)
-        shadow.shadowBlurRadius = 3
-        shadow.set()
-        NSColor.white.setFill()
-        paper.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.separatorColor.setStroke()
-        paper.lineWidth = 0.5
-        paper.stroke()
-        Artwork.draw(image, in: rect.insetBy(dx: padding, dy: padding))
+        let artwork = rect.insetBy(dx: padding, dy: padding)
+        guard NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
+              let context = NSGraphicsContext.current?.cgContext else {
+            Artwork.draw(image, in: artwork)
+            return
+        }
+        guard !Artwork.holdsPictures(image) else {
+            NSColor.white.setFill()
+            rect.fill()
+            Artwork.draw(image, in: artwork)
+            return
+        }
+        context.saveGState()
+        context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
+        Artwork.draw(image, in: artwork)
+        // The lightness of the negative, over the colours of the original.
+        context.setBlendMode(.luminosity)
+        context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
+        context.setBlendMode(.normal)
+        Artwork.draw(image, in: artwork)
+        context.setBlendMode(.difference)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(rect)
+        context.setBlendMode(.destinationIn)
+        context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
+        context.setBlendMode(.normal)
+        Artwork.draw(image, in: artwork)
+        context.endTransparencyLayer()
+        context.endTransparencyLayer()
+        context.endTransparencyLayer()
+        context.restoreGState()
     }
 }
 

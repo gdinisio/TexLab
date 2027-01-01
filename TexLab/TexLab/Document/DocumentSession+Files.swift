@@ -33,7 +33,9 @@ extension DocumentSession {
 
     /// Whether the editor shows `url`.
     func isShowing(_ url: URL) -> Bool {
-        currentDocument?.matches(url) ?? false
+        // External TexLab specialist
+        if let shownPicture { return shownPicture.url.map { SourceMap.canonicalPath($0) == SourceMap.canonicalPath(url) } ?? false }
+        return currentDocument?.matches(url) ?? false
     }
 
     // MARK: - Showing documents
@@ -100,6 +102,8 @@ extension DocumentSession {
     /// follows the editor — outline, live preview, live issues, gutter — up to date. The
     /// window becomes the document's window.
     func show(_ document: TeXDocument, line: Int? = nil, recordsHistory: Bool = true) {
+        // External TexLab specialist
+        shownPicture = nil
         guard document !== currentDocument else {
             if let line {
                 editor.revealLine(line)
@@ -210,6 +214,11 @@ extension DocumentSession {
 
     /// Go Back: the file shown before this one.
     func goBack() {
+        // External TexLab specialist
+        if shownPicture != nil {
+            closePicture()
+            return
+        }
         moveInHistory(by: -1)
     }
 

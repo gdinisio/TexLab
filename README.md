@@ -88,7 +88,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   ⌘/ comments lines.
 - **Preview while editing** — while the insertion point is in a formula, a TikZ drawing,
   a table, a figure or table float, an `\includegraphics` or an `\input` of a figure,
-  its typeset version shows below the source in a small panel of Liquid Glass, in
+  its typeset version shows below the source, flat on the page, in
   both the Code and the Visual editor, so you see the source and what it makes together.
   It follows your changes: the last version that typeset stays, dimmed, with a spinner
   while TeX catches up, or a warning when the source can't be typeset as it is (an
@@ -116,6 +116,9 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     with the `\begin{itemize}` lines hidden, and items hang beside them. Labels are the
     document's own: `[label=(\roman*)]`, the short `[(a)]`, `start`, `resume`, `\setlist`,
     `\newlist` and `\labelenumi` all count. The quote and center markers are hidden too.
+  - Commands of the document's own that stand for text, such as
+    `\newcommand{\mytitle}{Number Theory}`, show that text, in the size and weight they
+    are set in. Click one to see the command.
   - Layout commands show as what they do. `\smallskip`, `\medskip`, `\bigskip`, `\vspace`
     and `\vfill` leave their space; `\\`, `\newline` and `\par` break the line; `\quad`,
     `\hspace`, `\hfill`, `~` and `\,` leave room on it; `\rule` and `\hrule` draw a line.
@@ -132,12 +135,12 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
     `\LaTeX` and escapes such as `\&` show as the characters they produce.
   - TikZ drawings (`tikzpicture`, `circuitikz`, `forest`) and tables (`tabular`,
     `tabular*`, `tabularx`, `tabulary`) show typeset, with the document's own preamble,
-    on a small piece of white paper so their colours stay true in Dark Mode. A whole
-    `figure` or `table` float shows as one piece of paper — its picture, drawing or
+    flat on the page. In Dark Mode black turns white and colours keep their hue. A whole
+    `figure` or `table` float shows as one piece — its picture, drawing or
     table, centred, with the caption typeset beneath (as "Table: …", since the number
     depends on the rest of the document) — instead of `\begin{table}[H]`, `\centering`
     and `\caption` around it. Click one, or move the insertion point into it, to edit
-    its source. They're typeset in the background in a run of their own, so a slow or
+    its source; double-click it to see it large. They're typeset in the background in a run of their own, so a slow or
     broken drawing never holds up the formulas, and one TeX can't typeset stays as source
     (a float that can't be typeset shows the drawing or table in it instead).
   - `\input`, `\include` and `\subfile` show as chips like references', naming the part
@@ -288,7 +291,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   the same way. Click a file to show it in the
   editor; the arrow keys and type-to-select step through files with the keyboard still in
   the list, and the selection follows the file on screen. Double-click or ⌘↓ goes to the
-  file (images and PDFs open in their usual app), Return renames it in place, ⌘⌫ moves it
+  file (images and PDFs show in the window too, in place of the text; Esc goes back), Return renames it in place, ⌘⌫ moves it
   to the Trash, and dragging moves files between folders, copies files in from the
   Finder, or drops a reference into the editor — `\input`, `\includegraphics`,
   `\bibliography` or `\usepackage` with the right relative path. The context menu opens,

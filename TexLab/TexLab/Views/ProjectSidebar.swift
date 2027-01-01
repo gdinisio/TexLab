@@ -58,7 +58,8 @@ struct ProjectSidebar: View {
             session: session,
             project: project,
             filter: trimmedFilter,
-            shownURL: session.fileURL,
+            // External TexLab specialist
+            shownURL: session.shownPicture?.url ?? session.fileURL,
             renameRequest: folderToName,
             actions: actions
         )

@@ -34,6 +34,11 @@ final class SourceTextView: NSTextView {
     /// Jumps to the definition of what is at a location, for Command-click. Returns false
     /// if there's nothing there with a definition.
     var jumpToDefinition: ((Int) -> Bool)?
+    // External TexLab specialist
+    /// Shows a picture, drawing or table large, with its file if it has one.
+    var openPicture: ((NSImage, String, URL?) -> Void)?
+    /// What the last click was on, for a double click: the first click of it shows the source.
+    var clickedPicture: (point: NSPoint, image: NSImage, title: String, url: URL?)?
 
     private var currentLineRect: NSRect?
     private var pointerTrackingArea: NSTrackingArea?
@@ -727,6 +732,14 @@ final class SourceTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         hideCompletion()
         let point = convert(event.locationInWindow, from: nil)
+        // External TexLab specialist
+        let clicked = clickedPicture
+        clickedPicture = nil
+        if event.clickCount == 2, let clicked, let openPicture,
+           hypot(clicked.point.x - event.locationInWindow.x, clicked.point.y - event.locationInWindow.y) < 5 {
+            openPicture(clicked.image, clicked.title, clicked.url)
+            return
+        }
         // Command-click jumps to a definition, as in Xcode; elsewhere it selects as usual.
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
            event.clickCount == 1, let jumpToDefinition {
@@ -739,6 +752,17 @@ final class SourceTextView: NSTextView {
         }
         if let replacement = presentationLayoutManager?.replacement(at: point) {
             window?.makeFirstResponder(self)
+            // External TexLab specialist
+            switch replacement.kind {
+            case .math(let math, let region) where region.isBlock:
+                clickedPicture = (event.locationInWindow, math.image, String(localized: "Figure"), nil)
+            case .label(let label, let image?):
+                var url: URL?
+                if case .picture(let path, _) = label.kind { url = resolveImageURL?(path) }
+                clickedPicture = (event.locationInWindow, image, label.text.isEmpty ? String(localized: "Figure") : label.text, url)
+            default:
+                break
+            }
             switch replacement.kind {
             case .math(_, let region):
                 // Clicking a formula edits it: its source appears with the caret at the end.

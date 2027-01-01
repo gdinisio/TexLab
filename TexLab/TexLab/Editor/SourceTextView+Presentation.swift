@@ -86,6 +86,15 @@ extension SourceTextView {
                 } else if case .inclusion(let path) = label.kind {
                     (label, image) = resolvedInclusion(label, path: path)
                 }
+                // External TexLab specialist
+                if case .value = label.kind, label.range.location < length,
+                   let styled = storage.attribute(.font, at: label.range.location, effectiveRange: nil) as? NSFont {
+                    // As large as the command is in the source, where \Huge or a heading has it.
+                    let markup = highlighter.theme.markupFont
+                    let base = styled.familyName == markup.familyName ? markup.pointSize : font.pointSize
+                    let traits = styled.fontDescriptor.symbolicTraits
+                    label.kind = .value(scale: (Double(styled.pointSize / base) * 50).rounded() / 50, bold: traits.contains(.bold), italic: traits.contains(.italic))
+                }
                 var space = VisualSpace()
                 if case .space(let made) = label.kind { space = made }
                 let width = room(at: label.range.location)

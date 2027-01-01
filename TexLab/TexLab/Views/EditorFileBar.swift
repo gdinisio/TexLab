@@ -22,7 +22,8 @@ struct EditorFileBar: View {
                 Image(systemName: "chevron.left")
                     .frame(width: 20, height: 20)
             }
-            .disabled(!session.canGoBack)
+            // External TexLab specialist
+            .disabled(!session.canGoBack && session.shownPicture == nil)
             .help("Go Back (⌃⌘←)")
             .accessibilityLabel("Go Back")
             Button {
@@ -86,12 +87,13 @@ struct EditorFileBar: View {
 
     private var fileLabel: some View {
         HStack(spacing: 5) {
-            Image(systemName: icon(for: session.currentDocument))
-                .foregroundStyle(tint(for: session.currentDocument))
-            Text(verbatim: path(of: session.currentDocument))
+            // External TexLab specialist
+            Image(systemName: session.shownPicture?.systemImage ?? icon(for: session.currentDocument))
+                .foregroundStyle(session.shownPicture == nil ? tint(for: session.currentDocument) : ProjectFileKind.image.tintColor)
+            Text(verbatim: session.shownPicture?.title ?? path(of: session.currentDocument))
                 .lineLimit(1)
                 .truncationMode(.head)
-            if session.currentDocument?.state.isEdited == true {
+            if session.shownPicture == nil, session.currentDocument?.state.isEdited == true {
                 Circle()
                     .fill(.secondary)
                     .frame(width: 6, height: 6)

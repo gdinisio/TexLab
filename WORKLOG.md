@@ -2,6 +2,31 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## 2027-01-01 — Figures, flat artwork, the document's commands, the sidebar (v1.56)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Found and fixed
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| Figures don't open | ⌘-click sent pictures to the text document opener, and didn't look in `\graphicspath`. One click in the navigator did nothing. They now show in the window. | `DocumentSession+Pictures`, `PictureViewer`, `resolveFile` |
+| The sidebar goes blank in Find | The message of an empty navigator has a fixed height, which reached the split view as its minimum. It grew taller than the window and was centred in it, so its top was out of sight. | `fillsNavigator` |
+| `\mytitle` shows as a command | Commands without arguments that stand for plain text weren't read. Ones with maths or other commands in them still show as source. | `VisualCatalog.texts`, `VisualLabel.Kind.value` |
+
+### Worth knowing
+
+- A view with `fixedSize` in a navigator needs `minHeight: 0` around it.
+- `PDFView` draws in the background, so it is blank in a captured view. `PictureViewer` draws
+  its pages itself, which also shows in tests.
+- In Dark Mode, artwork with a picture placed in it stays on white: turning its lightness
+  round would spoil a photo.
+
+### Left open
+
+- AppKit logs a reentrant `NSTableView` delegate call when search results appear. It was there
+  before, with no visible fault.
+
 ## 2027-01-01 — Visual editor: crashes, margins, previews (v1.55)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*

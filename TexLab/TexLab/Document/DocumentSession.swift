@@ -42,6 +42,9 @@ final class DocumentSession {
     var documents: [TeXDocument] = []
     /// The document the editor shows.
     var currentDocument: TeXDocument?
+    // External TexLab specialist
+    /// A figure shown in place of the text.
+    var shownPicture: ShownPicture?
     /// The documents shown, oldest first, for Go Back and Go Forward.
     var fileHistory: [ObjectIdentifier] = []
     var fileHistoryIndex = -1

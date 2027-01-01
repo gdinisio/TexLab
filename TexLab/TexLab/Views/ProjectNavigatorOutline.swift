@@ -332,6 +332,13 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
         let selection = selectedNodes()
         // One text file chosen: show it, as Xcode does. The list keeps the keyboard, so the
         // arrow keys go on through the files.
+        // External TexLab specialist
+        // A figure shows too.
+        if selection.count == 1, let node = selection.first, let url = node.url, !node.isFolder,
+           ProjectFileKind(url: url, isDirectory: false).isPicture {
+            if !session.isShowing(url), session.showPicture(url) { followedURL = url }
+            return
+        }
         guard selection.count == 1, let node = selection.first, let url = node.url, !node.isFolder,
               ProjectFileKind(url: url, isDirectory: false).opensInTexLab, !session.isShowing(url) else { return }
         followedURL = url
@@ -359,6 +366,8 @@ final class ProjectNavigatorCoordinator: NSObject, NSOutlineViewDataSource, NSOu
     /// Goes to a file: text in the editor, other files in the app that opens them.
     private func open(_ url: URL, focusingEditor: Bool) {
         guard let session else { return }
+        // External TexLab specialist
+        if session.showPicture(url) { return }
         guard ProjectFileKind(url: url, isDirectory: false).opensInTexLab else {
             NSWorkspace.shared.open(url)
             return

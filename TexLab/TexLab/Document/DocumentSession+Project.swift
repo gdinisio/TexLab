@@ -109,6 +109,8 @@ extension DocumentSession {
     /// Opens a project file: text files in this window's editor (or in a window of their
     /// own if asked), others in the app that normally opens them.
     func openProjectFile(_ url: URL, inNewWindow: Bool = false) {
+        // External TexLab specialist
+        if showPicture(url) { return }
         guard ProjectFileKind(url: url, isDirectory: false).opensInTexLab else {
             NSWorkspace.shared.open(url)
             return

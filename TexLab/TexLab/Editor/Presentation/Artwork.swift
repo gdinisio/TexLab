@@ -49,6 +49,17 @@ enum Artwork {
         return source.page
     }
 
+    // External TexLab specialist
+    /// Whether a PDF has pictures or other PDFs placed in it.
+    static func holdsPictures(_ image: NSImage) -> Bool {
+        guard let dictionary = page(of: image)?.dictionary else { return true }
+        var resources: CGPDFDictionaryRef?
+        var objects: CGPDFDictionaryRef?
+        guard CGPDFDictionaryGetDictionary(dictionary, "Resources", &resources), let resources,
+              CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return false }
+        return CGPDFDictionaryGetCount(objects) > 0
+    }
+
     /// Draws `image` filling `rect`, the right way up in flipped and unflipped views.
     static func draw(_ image: NSImage, in rect: NSRect) {
         guard rect.width > 0, rect.height > 0, let graphics = NSGraphicsContext.current else { return }

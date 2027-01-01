@@ -279,9 +279,10 @@ extension DocumentSession {
         return projectFolder
     }
 
+    // External TexLab specialist
     /// The file an `\includegraphics` path refers to, for the thumbnail of a collapsed
     /// figure. TeX tries these extensions in this order when a path has none.
-    private func resolveGraphicsPath(_ path: String) -> URL? {
+    func resolveGraphicsPath(_ path: String) -> URL? {
         guard let directory = mathSourceDirectory else { return nil }
         func file(at base: URL) -> URL? {
             // A name can have a dot in it and still need its extension: plot.v2.

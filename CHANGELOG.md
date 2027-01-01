@@ -3,6 +3,23 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.56 — Part of the page
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Figures open.** Click an image or PDF in the project navigator, double-click a figure,
+  drawing or table in the Visual editor, or ⌘-click an `\includegraphics`, and it shows large
+  in the window; pinch to zoom, Esc to go back. Going to a picture's file also works when it
+  is found through `\graphicspath`.
+- **The sidebar stays in sight.** Opening Find with nothing typed, or clearing the search,
+  pushed the navigators and the search field off the top of the window.
+- **Flat tables and drawings.** They are part of the page, without a white card, border or
+  shadow, and so is the preview of what you're editing. In Dark Mode black turns white and
+  colours keep their hue.
+- **Your own commands show their text.** `\newcommand{\mytitle}{…}` and the like show what
+  they stand for, at the size and weight around them, also when the main file defines them.
+
 ## v1.55 — Room for everything
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

@@ -40,6 +40,9 @@ nonisolated struct VisualLabel: Sendable, Equatable {
     nonisolated enum Kind: Sendable, Equatable {
         /// Text in the flow of the line: bullets, list numbers, dashes and quotes.
         case inline(bold: Bool)
+        // External TexLab specialist
+        /// The text a command of the document stands for, in the style of the text around it.
+        case value(scale: Double, bold: Bool, italic: Bool)
         /// A list item's bullet or number, as wide as the room beside the item's text.
         case item(bold: Bool)
         /// A rounded chip for `\ref`, `\cite` and `\label`.
@@ -76,7 +79,8 @@ nonisolated struct VisualLabel: Sendable, Equatable {
         case .environment(let centred): centred
         case .picture: !sharesLine
         case .titleBlock, .preview: true
-        case .inline, .item, .chip, .inclusion, .block, .space, .rule: false
+        // External TexLab specialist
+        case .inline, .value, .item, .chip, .inclusion, .block, .space, .rule: false
         }
     }
 }
@@ -151,6 +155,9 @@ nonisolated enum VisualScanner {
         #"\\(tableofcontents|listoffigures|listoftables|newpage|clearpage|cleardoublepage|pagebreak|appendix|printbibliography)(?![A-Za-z])\*?(?:\[[^\]\n]*\])?"#
     )
     private static let bibliographyPattern = regex(#"\\(bibliography|bibliographystyle)\s*\{[^{}\n]*\}"#)
+
+    // External TexLab specialist
+    private static let commandPattern = regex(#"\\([A-Za-z]+)(?![A-Za-z@])(?:\{\})?"#)
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
         try! NSRegularExpression(pattern: pattern)
@@ -274,6 +281,16 @@ nonisolated enum VisualScanner {
                     let label = VisualLabel(range: match.range, text: title.title, kind: .titleBlock(author: title.author))
                     elements.append(VisualElement(range: match.range, label: label))
                 }
+            }
+        }
+        // External TexLab specialist
+        if !stylesOnly, body.length > 0, let texts = catalog?.texts, !texts.isEmpty {
+            // Not in markup that is hidden or shown as something else.
+            let taken = Exclusions(elements.flatMap { $0.hidden + ($0.label.map { [$0.range] } ?? []) })
+            for match in commandPattern.matches(in: string as String, range: body) where !isEscaped(match.range.location, in: string) {
+                guard let text = texts[string.substring(with: match.range(at: 1))],
+                      !exclusions.overlaps(match.range), !taken.overlaps(match.range) else { continue }
+                elements.append(VisualElement(range: match.range, label: VisualLabel(range: match.range, text: text, kind: .value(scale: 1, bold: false, italic: false))))
             }
         }
         return elements.sorted {

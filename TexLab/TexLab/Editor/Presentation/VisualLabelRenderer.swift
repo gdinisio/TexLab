@@ -22,6 +22,11 @@ enum VisualLabelRenderer {
             let text = inlineText(label.text, font: font, bold: bold)
             // A little spare width, so rounding can never clip the last letter.
             return (CGSize(width: ceil(text.size().width) + 2, height: ceil(font.ascender - font.descender)), -font.descender)
+        // External TexLab specialist
+        case .value(let scale, let bold, let italic):
+            let valueFont = valueFont(font, scale: scale, bold: bold, italic: italic)
+            let text = inlineText(label.text, font: valueFont, bold: false)
+            return (CGSize(width: min(ceil(text.size().width) + 2, availableWidth), height: ceil(valueFont.ascender - valueFont.descender)), -valueFont.descender)
         case .item(let bold):
             let text = inlineText(label.text, font: font, bold: bold)
             let space = (" " as NSString).size(withAttributes: [.font: font]).width
@@ -90,6 +95,13 @@ enum VisualLabelRenderer {
         case .inline(let bold), .item(let bold):
             let text = inlineText(label.text, font: font, bold: bold)
             drawOnBaseline(text, font: font, in: rect, descent: -font.descender)
+        // External TexLab specialist
+        case .value(let scale, let bold, let italic):
+            let valueFont = valueFont(font, scale: scale, bold: bold, italic: italic)
+            let text = NSAttributedString(string: label.text, attributes: [.font: valueFont, .foregroundColor: NSColor.textColor])
+            let height = ceil(text.size().height)
+            text.draw(with: NSRect(x: rect.minX, y: rect.maxY + valueFont.descender - valueFont.ascender, width: rect.width, height: height),
+                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         case .space:
             break
         case .rule:
@@ -131,10 +143,8 @@ enum VisualLabelRenderer {
         case .picture:
             guard let image else { return }
             let imageRect = rect.insetBy(dx: 0, dy: 4)
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: imageRect, xRadius: 4, yRadius: 4).addClip()
+            // External TexLab specialist
             Artwork.draw(image, in: imageRect)
-            NSGraphicsContext.restoreGraphicsState()
         }
     }
 
@@ -177,10 +187,8 @@ enum VisualLabelRenderer {
         if onPaper {
             RenderedPaper.draw(image, in: artwork)
         } else {
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: artwork, xRadius: 4, yRadius: 4).addClip()
+            // External TexLab specialist
             Artwork.draw(image, in: artwork)
-            NSGraphicsContext.restoreGraphicsState()
         }
         guard !caption.isEmpty else { return }
 
@@ -214,6 +222,11 @@ enum VisualLabelRenderer {
         return NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(traits)), size: size)
             ?? NSFont(descriptor: font.fontDescriptor, size: size)
             ?? font
+    }
+
+    // External TexLab specialist
+    private static func valueFont(_ font: NSFont, scale: Double, bold: Bool, italic: Bool) -> NSFont {
+        variant(of: font, traits: NSFontDescriptor.SymbolicTraits(bold ? [.bold] : []).union(italic ? [.italic] : []), scale: CGFloat(scale))
     }
 
     private static func inlineText(_ string: String, font: NSFont, bold: Bool) -> NSAttributedString {

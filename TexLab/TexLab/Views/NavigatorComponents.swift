@@ -36,7 +36,10 @@ extension View {
 
     /// Fills the navigator from its top leading corner, where every navigator starts.
     func fillsNavigator() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // External TexLab specialist
+        // No minimum height of its own: a message's, its text wrapped as narrow as it goes,
+        // can be taller than the window, and pushes the sidebar's top out of sight.
+        frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
     }
 
     /// Puts a navigator's controls in their one place: below the navigator bar, at the

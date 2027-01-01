@@ -54,6 +54,12 @@ nonisolated enum ProjectFileKind: Sendable, Equatable {
         }
     }
 
+    // External TexLab specialist
+    /// Pictures and PDFs, which TexLab shows in its window.
+    var isPicture: Bool {
+        self == .image || self == .pdf
+    }
+
     // MARK: - Names and icons
 
     /// Whether files of this kind are shown without their extension, as in Xcode's
