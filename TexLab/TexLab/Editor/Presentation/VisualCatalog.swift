@@ -39,8 +39,8 @@ nonisolated struct VisualCatalog: Sendable {
     /// arguments they take.
     private(set) var plain: [String: String] = [:]
     // External TexLab specialist
-    /// The text commands without arguments stand for, by name.
-    private(set) var texts: [String: String] = [:]
+    /// The commands that stand for text.
+    private(set) var commands = OwnCommands()
     /// What `\setlist` sets, and for which lists: names, and levels.
     private var listSettings: [(names: Set<String>, levels: Set<Int>, options: String)] = []
 
@@ -112,6 +112,7 @@ nonisolated struct VisualCatalog: Sendable {
         "theoremstyle": "m", "setlist": "om", "newlist": "mmm", "renewlist": "mmm", "renewcommand": "moom",
         // External TexLab specialist
         "newcommand": "moom", "providecommand": "moom", "DeclareRobustCommand": "moom",
+        "NewDocumentCommand": "mmm", "RenewDocumentCommand": "mmm", "ProvideDocumentCommand": "mmm", "DeclareDocumentCommand": "mmm",
     ]
 
     private static let commandPattern = try! NSRegularExpression(
@@ -144,8 +145,6 @@ nonisolated struct VisualCatalog: Sendable {
             let name = string.substring(with: match.range(at: 1))
             guard let signature = signatures[name],
                   let (arguments, stop) = LayoutScanner.read(signature, from: NSMaxRange(match.range), in: string, end: string.length, overLines: true) else { continue }
-            // External TexLab specialist
-            if signature == "moom", firstMatch(labelCommandPattern, arguments[0] ?? "") == nil, !isText(arguments) { continue }
             end = stop
             commands.append(Command(name: name, range: NSRange(location: match.range.location, length: stop - match.range.location), arguments: arguments))
         }
@@ -155,7 +154,14 @@ nonisolated struct VisualCatalog: Sendable {
     /// The definitions in a file, as written, for the project to pass on to its other files.
     static func definitionSource(in text: String) -> String {
         let string = text as NSString
-        return commands(in: string).map { string.substring(with: $0.range) }.joined(separator: "\n")
+        return commands(in: string).map { command in
+            // External TexLab specialist
+            // A long one only takes the place of an earlier one.
+            if command.name.hasSuffix("ommand"), command.arguments.count == 4, (command.arguments[3] ?? "").utf16.count > OwnCommands.longestBody {
+                return "\\renewcommand{\(command.arguments[0] ?? "")}{\\relax}"
+            }
+            return string.substring(with: command.range)
+        }.joined(separator: "\n")
     }
 
     /// Reads the definitions in `string`, after those of the rest of the project.
@@ -163,7 +169,14 @@ nonisolated struct VisualCatalog: Sendable {
         for source in [definitions as NSString, string] where source.length > 0 {
             /// The `\theoremstyle` in force, for blocks whose name doesn't say what they are.
             var theoremStyle = "plain"
+            // External TexLab specialist
+            let body = VisualScanner.bodyStart(in: source)
             for command in Self.commands(in: source) {
+                if body > 0, command.range.location > body, command.name.hasSuffix("ommand"), commands.definition(command.arguments[0] ?? "") != nil {
+                    // Changed on the way: before, it means something else.
+                    commands.forget(command.arguments[0] ?? "")
+                    continue
+                }
                 if command.name == "theoremstyle" {
                     theoremStyle = command.arguments[0] ?? "plain"
                 } else {
@@ -215,9 +228,11 @@ nonisolated struct VisualCatalog: Sendable {
             listSettings.append((names, levels, argument(1)))
         // External TexLab specialist
         case "newcommand", "providecommand", "DeclareRobustCommand":
-            defineText(arguments, isNew: command.name == "providecommand")
+            commands.define(argument(0), count: arguments[1], fallback: arguments[2], body: argument(3), unlessDefined: command.name == "providecommand")
+        case "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand":
+            commands.define(argument(0), specification: argument(1), body: argument(2), unlessDefined: command.name.hasPrefix("Provide"))
         case "renewcommand":
-            defineText(arguments, isNew: false)
+            commands.define(argument(0), count: arguments[1], fallback: arguments[2], body: argument(3), unlessDefined: false)
             let name = argument(0) as NSString
             guard let match = Self.labelCommandPattern.firstMatch(in: argument(0), range: NSRange(location: 0, length: name.length)) else { return }
             let level = ["i": 1, "ii": 2, "iii": 3, "iv": 4][name.substring(with: match.range(at: 2))] ?? 1
@@ -226,58 +241,6 @@ nonisolated struct VisualCatalog: Sendable {
         default:
             break
         }
-    }
-
-    // External TexLab specialist
-    private static let allowedPattern = try! NSRegularExpression(
-        pattern: #"\\(?:textbf|textit|emph|textsc|textsf|textrm|textup|textnormal|texttt)\s*(?=\{)|\\[&%$#_ ,]|\\(?:LaTeX|TeX|dots|ldots)(?![A-Za-z])(?:\{\})?|\\[A-Za-z]+(?![A-Za-z@])(?:\{\})?"#
-    )
-    private static let textSymbols = ["\\LaTeX": "LaTeX", "\\TeX": "TeX", "\\dots": "…", "\\ldots": "…", "\\ ": " ", "\\,": "\u{2009}"]
-
-    /// Whether a definition without arguments may stand for text rather than markup.
-    private static func isText(_ arguments: [String?]) -> Bool {
-        guard arguments.count == 4, arguments[1] == nil, let name = arguments[0], name.hasPrefix("\\"),
-              let body = arguments[3], !body.isEmpty, body.count <= 300 else { return false }
-        return !body.contains { "$#^\n".contains($0) }
-    }
-
-    private mutating func defineText(_ arguments: [String?], isNew: Bool) {
-        guard let name = arguments[0]?.dropFirst(), !name.isEmpty else { return }
-        if isNew, texts[String(name)] != nil { return }
-        texts[String(name)] = Self.isText(arguments) ? text(of: arguments[3] ?? "") : nil
-    }
-
-    /// The text a definition stands for, or nil when it has other commands in it.
-    private func text(of body: String) -> String? {
-        let string = body as NSString
-        var result = ""
-        var index = 0
-        func plain(_ range: NSRange) -> String {
-            string.substring(with: range).filter { $0 != "{" && $0 != "}" }
-                .replacingOccurrences(of: "---", with: "—").replacingOccurrences(of: "--", with: "–")
-                .replacingOccurrences(of: "``", with: "“").replacingOccurrences(of: "''", with: "”")
-                .replacingOccurrences(of: "`", with: "‘").replacingOccurrences(of: "'", with: "’")
-                .replacingOccurrences(of: "~", with: "\u{A0}")
-        }
-        for match in Self.allowedPattern.matches(in: body, range: NSRange(location: 0, length: string.length)) {
-            result += plain(NSRange(location: index, length: match.range.location - index))
-            index = NSMaxRange(match.range)
-            let command = string.substring(with: match.range).replacingOccurrences(of: "{}", with: "")
-            if let symbol = Self.textSymbols[command] {
-                result += symbol
-            } else if let other = texts[String(command.dropFirst())] {
-                result += other
-            } else if command.count == 2, let character = command.last, "&%$#_".contains(character) {
-                result.append(character)
-            } else if string.length > index, string.character(at: index) == Char.openBrace, command.hasPrefix("\\text") || command.hasPrefix("\\emph") {
-                continue
-            } else {
-                return nil
-            }
-        }
-        result += plain(NSRange(location: index, length: string.length - index))
-        result = result.trimmingCharacters(in: .whitespaces)
-        return result.isEmpty || result.contains("\\") ? nil : result
     }
 
     private static func firstMatch(_ pattern: NSRegularExpression, _ text: String) -> String? {

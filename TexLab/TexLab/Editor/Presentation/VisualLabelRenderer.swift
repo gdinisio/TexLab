@@ -24,6 +24,7 @@ enum VisualLabelRenderer {
             return (CGSize(width: ceil(text.size().width) + 2, height: ceil(font.ascender - font.descender)), -font.descender)
         // External TexLab specialist
         case .value(let scale, let bold, let italic):
+            if let drawing = image as? VisualRunDrawing { return (drawing.size, drawing.descent) }
             let valueFont = valueFont(font, scale: scale, bold: bold, italic: italic)
             let text = inlineText(label.text, font: valueFont, bold: false)
             return (CGSize(width: min(ceil(text.size().width) + 2, availableWidth), height: ceil(valueFont.ascender - valueFont.descender)), -valueFont.descender)
@@ -55,7 +56,7 @@ enum VisualLabelRenderer {
             let width = min(max(artwork.width, captionWidth), availableWidth)
             return (CGSize(width: ceil(width), height: ceil(artwork.height + previewGap + caption.size().height + 8)), 4)
         case .block(let style, let title):
-            let text = blockHeading(label.text, title: title, style: style, font: font)
+            let text = blockHeading(label.text, number: label.number, title: title, style: style, font: font)
             let height = ceil(font.ascender - font.descender) + 2
             return (CGSize(width: ceil(min(text.size().width + 2, availableWidth)), height: height), -font.descender + 1)
         case .environment(let centred):
@@ -97,8 +98,9 @@ enum VisualLabelRenderer {
             drawOnBaseline(text, font: font, in: rect, descent: -font.descender)
         // External TexLab specialist
         case .value(let scale, let bold, let italic):
+            if let drawing = image as? VisualRunDrawing { return drawing.paint(in: rect) }
             let valueFont = valueFont(font, scale: scale, bold: bold, italic: italic)
-            let text = NSAttributedString(string: label.text, attributes: [.font: valueFont, .foregroundColor: NSColor.textColor])
+            let text = NSAttributedString(string: label.text, attributes: [.font: valueFont, .foregroundColor: label.number?.isStale == true ? NSColor.tertiaryLabelColor : NSColor.textColor])
             let height = ceil(text.size().height)
             text.draw(with: NSRect(x: rect.minX, y: rect.maxY + valueFont.descender - valueFont.ascender, width: rect.width, height: height),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
@@ -108,14 +110,15 @@ enum VisualLabelRenderer {
             NSColor.labelColor.withAlphaComponent(0.8).setFill()
             rect.fill()
         case .chip(let systemImage):
-            drawChip(label.text, systemImage: systemImage, in: rect, font: font)
+            // External TexLab specialist
+            drawChip(label.text, systemImage: systemImage, in: rect, font: font, isDimmed: label.number?.isStale == true)
         case .inclusion:
             drawChip(label.text, systemImage: "doc.text", in: rect, font: font)
         case .preview(let systemImage, let onPaper):
             guard let image, image.size.width > 0, image.size.height > 0 else { return }
             drawPreview(label.text, image: image, systemImage: systemImage, onPaper: onPaper, in: rect, font: font)
         case .block(let style, let title):
-            let text = blockHeading(label.text, title: title, style: style, font: font)
+            let text = blockHeading(label.text, number: label.number, title: title, style: style, font: font)
             let height = ceil(text.size().height)
             let baseline = rect.maxY + font.descender - 1
             text.draw(with: NSRect(x: rect.minX, y: baseline - font.ascender, width: rect.width, height: height),
@@ -249,12 +252,19 @@ enum VisualLabelRenderer {
 
     /// The heading of a theorem-like block: what it is in the block's colour, then its
     /// title. Proofs are quieter, in italic, as they are in print.
-    private static func blockHeading(_ name: String, title: String?, style: VisualBlock.Style, font: NSFont) -> NSAttributedString {
+    private static func blockHeading(_ name: String, number: VisualNumber?, title: String?, style: VisualBlock.Style, font: NSFont) -> NSAttributedString {
         let isProof = style == .proof
         let text = NSMutableAttributedString(string: name, attributes: [
             .font: variant(of: font, traits: isProof ? .italic : .bold),
             .foregroundColor: isProof ? NSColor.secondaryLabelColor : BlockPalette.color(for: style),
         ])
+        // External TexLab specialist
+        if let number {
+            text.append(NSAttributedString(string: "\u{A0}" + number.text, attributes: [
+                .font: variant(of: font, traits: .bold),
+                .foregroundColor: number.isStale ? NSColor.tertiaryLabelColor : BlockPalette.color(for: style),
+            ]))
+        }
         if let title, !title.isEmpty {
             text.append(NSAttributedString(string: "  " + title, attributes: [
                 .font: font,
@@ -289,7 +299,11 @@ enum VisualLabelRenderer {
         ])
     }
 
-    private static func drawChip(_ string: String, systemImage: String, in rect: NSRect, font: NSFont) {
+    private static func drawChip(_ string: String, systemImage: String, in rect: NSRect, font: NSFont, isDimmed: Bool = false) {
+        // External TexLab specialist
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        if isDimmed { NSGraphicsContext.current?.cgContext.setAlpha(0.5) }
         let chip = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: rect.height / 2 - 1, yRadius: rect.height / 2 - 1)
         NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
         chip.fill()

@@ -278,7 +278,8 @@ extension SourceTextView {
         // preview.
         if let region = mathRegions.first(where: { touches($0.range) && ($0.isBlock || $0.isDisplay || ($0.snippet.count > 2 && isBeingChanged($0.range))) }),
            !folds.contains(where: { NSIntersectionRange($0.range, region.range).length > 0 }) {
-            if let math = renderedMath[region.key] {
+            // External TexLab specialist
+            if let math = rendered(region)?.math {
                 return (region.range, editingPreviewContent(for: math, isBlock: region.isBlock))
             }
             guard let last = editingPreviewLast, Self.meets(last.anchor, region.range) else { return nil }
@@ -296,7 +297,7 @@ extension SourceTextView {
                 }
             case .inclusion(let path)?:
                 guard let preview = inclusionPreviews[path] else { continue }
-                if let block = preview.block, let math = renderedMath[block.key] {
+                if let block = preview.block, let math = rendered(block)?.math {
                     return (element.range, editingPreviewContent(for: math, isBlock: true))
                 }
                 if let imagePath = preview.imagePath, let image = thumbnail(for: imagePath) {

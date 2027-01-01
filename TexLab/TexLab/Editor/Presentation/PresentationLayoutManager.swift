@@ -13,6 +13,9 @@ final class MathImage {
     /// Size in PDF points for 10 pt text.
     let size: CGSize
     let depth: CGFloat
+    // External TexLab specialist
+    /// Where the numbers of its captions are, as parts of it from its top left corner.
+    let numberRects: [CGRect]
     /// The margin the renderer leaves around the formula, in PDF points, which holds
     /// strokes that reach past its box. The text is set as if it weren't there.
     static let border: CGFloat = 1
@@ -22,6 +25,7 @@ final class MathImage {
         self.image = image
         size = rendered.size
         depth = rendered.depth
+        numberRects = rendered.numberRects
     }
 }
 
@@ -58,6 +62,9 @@ final class Replacement {
     let verticalSpace: CGFloat
     /// Starts a new line after it, as `\\` does.
     let breaksLine: Bool
+    // External TexLab specialist
+    /// The number at the trailing edge, beside display math.
+    var equationNumber: EquationNumber?
     /// Distinguishes replacements that look different, for updating only what changed.
     let identity: String
 
@@ -75,7 +82,10 @@ final class Replacement {
     }
 
     func movingBy(_ delta: Int) -> Replacement {
-        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
+        // External TexLab specialist
+        let moved = Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
+        moved.equationNumber = equationNumber
+        return moved
     }
 
     /// Draws the replacement in `rect` (flipped view coordinates).
@@ -85,7 +95,8 @@ final class Replacement {
             if region.isBlock {
                 // External TexLab specialist
                 // Drawings and tables keep their colours.
-                RenderedPaper.draw(math.image, in: rect)
+                // A caption's number that may have changed is dimmed.
+                RenderedPaper.draw(math.image, in: rect, dimming: region.numberIsStale ? math.numberRects : [])
             } else {
                 Self.drawTinted(math.image, in: rect.insetBy(dx: -bleed, dy: -bleed))
             }
@@ -777,6 +788,12 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                 usable -= leading + max(-(style?.tailIndent ?? 0), 0)
                 // External TexLab specialist
                 x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, leadingEdge)
+                if let number = replacement.equationNumber {
+                    // The formula makes way when it reaches as far as its number.
+                    let edge = fragment.minX + padding + leading + usable
+                    x = max(min(x, edge - number.room - replacement.size.width), leadingEdge)
+                    number.draw(trailingAt: origin.x + edge, middle: pixelAligned(origin.y + baseline) + replacement.descent - replacement.size.height / 2)
+                }
             }
             // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
             // the baseline of the text around them.

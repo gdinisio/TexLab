@@ -33,7 +33,8 @@ extension DocumentSession {
             lastGraphicsFolders = folders
             editor.forgetThumbnails()
         }
-        let regions = MathScanner.scan(text)
+        // External TexLab specialist
+        let regions = numberedMathRegions()
         editor.setMathRegions(regions)
         let string = text as NSString
         let whole = NSRange(location: 0, length: string.length)
@@ -44,7 +45,8 @@ extension DocumentSession {
         editor.setVisualDefinitions(definitions)
         let elements = VisualScanner.scan(string, range: whole, excluding: excluded, catalog: VisualCatalog(string, definitions: definitions))
         updateInclusionPreviews(for: VisualScanner.inclusionPaths(in: elements))
-        editor.setVisualElements(elements)
+        // External TexLab specialist
+        editor.setVisualElements(numbered(elements))
         editor.setFoldableRegions(FoldScanner.scan(text, definitions: definitions))
 
         if !hasScannedFolds {
@@ -64,7 +66,7 @@ extension DocumentSession {
     /// Called when Render Math is turned on or off.
     func livePreviewSettingDidChange() {
         if rendersMathNow {
-            renderMath(for: MathScanner.scan(text) + includedBlocks)
+            renderMath(for: numberedMathRegions() + includedBlocks)
         } else {
             mathRenderTask?.cancel()
             needsAnotherMathRender = false
@@ -100,6 +102,9 @@ extension DocumentSession {
         var blockCount = 0
         for region in regions where missing.count < Self.mathBatchSize {
             let key = region.key
+            // External TexLab specialist
+            // A float waits for its number, or it would be typeset twice.
+            if region.isFloat, !numbers.isReady, fileURL != nil { continue }
             guard keepsOldImages || mathCache[key] == nil, !failedMathKeys.contains(key) else { continue }
             if region.isBlock {
                 guard blockCount < Self.blockBatchSize else { continue }
@@ -181,14 +186,14 @@ extension DocumentSession {
 
         // Render what changed meanwhile, and the next batch of a long document.
         needsAnotherMathRender = false
-        renderMath(for: MathScanner.scan(text) + includedBlocks)
+        renderMath(for: numberedMathRegions() + includedBlocks)
     }
 
     /// Drops images of formulas no longer in the document once the cache grows large,
     /// keeping recent ones so undo shows them straight away.
     private func pruneMathCache() {
         guard mathCache.count > 1000 else { return }
-        let current = Set((MathScanner.scan(text) + includedBlocks).map(\.key))
+        let current = Set((numberedMathRegions() + includedBlocks).map(\.key))
         mathCache = mathCache.filter { current.contains($0.key) }
     }
 
@@ -226,7 +231,8 @@ extension DocumentSession {
     /// The drawings and tables of the files the shown file includes, typeset with its
     /// formulas.
     private var includedBlocks: [MathRegion] {
-        inclusionPreviews.values.compactMap(\.block)
+        // External TexLab specialist
+        inclusionPreviews.values.compactMap(\.block) + numbers.commandFormulas
     }
 
     /// Works out what each `\input` of the shown file shows: the part's heading, or the
@@ -234,7 +240,8 @@ extension DocumentSession {
     private func updateInclusionPreviews(for paths: Set<String>) {
         var previews: [String: InclusionPreview] = [:]
         for path in paths {
-            previews[path] = inclusionPreview(for: path)
+            // External TexLab specialist
+            previews[path] = numbered(inclusionPreview(for: path), at: includedFileURL(path))
         }
         guard previews != inclusionPreviews else { return }
         inclusionPreviews = previews

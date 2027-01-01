@@ -67,7 +67,9 @@ extension SourceTextView {
             foldedRanges.contains { NSIntersectionRange($0, range).length > 0 }
         }
         if configuration.stylesFormatting {
-            for element in visualElements where NSMaxRange(element.range) <= length && !revealedElements.contains(element.range.location) {
+            // External TexLab specialist
+            let (drawings, unfinished) = commandDrawings(font: font, room: room)
+            for element in visualElements where NSMaxRange(element.range) <= length && !unfinished.contains(element.range.location) && !revealedElements.contains(element.range.location) {
                 for markup in element.hidden where markup.length > 0 && !isCollapsed(markup) {
                     replacements.append(Replacement(range: markup, kind: .hidden, size: .zero, descent: 0, fillsLine: false, identity: "hidden"))
                 }
@@ -87,7 +89,9 @@ extension SourceTextView {
                     (label, image) = resolvedInclusion(label, path: path)
                 }
                 // External TexLab specialist
-                if case .value = label.kind, label.range.location < length,
+                if let drawing = drawings[label.range.location] {
+                    image = drawing
+                } else if case .value = label.kind, label.number == nil, label.range.location < length,
                    let styled = storage.attribute(.font, at: label.range.location, effectiveRange: nil) as? NSFont {
                     // As large as the command is in the source, where \Huge or a heading has it.
                     let markup = highlighter.theme.markupFont
@@ -108,7 +112,7 @@ extension SourceTextView {
                     // A gap of several centimetres reads as one without filling the screen.
                     verticalSpace: min(CGFloat(space.vertical) * font.pointSize / 10, lineHeight * 6),
                     breaksLine: space.breaksLine,
-                    identity: "label:\(label.text):\(label.kind):\(Self.imageIdentity(image)):\(font.pointSize):\(width.rounded())"
+                    identity: "label:\(label.text):\(label.number.debugDescription):\(label.kind):\(Self.imageIdentity(image)):\(font.pointSize):\(width.rounded())"
                 ))
             }
         }
@@ -126,7 +130,8 @@ extension SourceTextView {
                 return (content, SyntaxHighlighter.headingScale(level))
             }
             for region in mathRegions where NSMaxRange(region.range) <= length && !revealed.contains(region.range.location) {
-                guard let math = renderedMath[region.key], !isCollapsed(region.range) else { continue }
+                // External TexLab specialist
+                guard let (math, region) = rendered(region), !isCollapsed(region.range) else { continue }
                 if region.isBlock {
                     // A drawing or table, on a piece of paper that fits the editor.
                     let width = room(at: region.range.location)
@@ -139,7 +144,7 @@ extension SourceTextView {
                         size: size,
                         descent: depth + RenderedPaper.padding,
                         fillsLine: region.standsAlone,
-                        identity: "block:\(region.key):\(scale):\(width.rounded())"
+                        identity: "block:\(region.key):\(region.numberIsStale):\(scale):\(width.rounded())"
                     ))
                     continue
                 }
@@ -149,7 +154,9 @@ extension SourceTextView {
                 var size = mathScale * headingScale
                 // One wider than its paragraph is made smaller, so none of it is cut off.
                 let natural = max(math.size.width - 2 * border, 0) * size
-                let width = room(at: region.range.location)
+                // External TexLab specialist
+                let equationNumber = region.standsAlone ? region.equationNumber.map { EquationNumber($0, font: font) } : nil
+                let width = max(room(at: region.range.location) - (equationNumber?.room ?? 0), 40)
                 if natural > width {
                     size *= width / natural
                 }
@@ -163,8 +170,9 @@ extension SourceTextView {
                     bleed: border * size,
                     // Inline formulas leave the line spacing of a paragraph even.
                     margin: region.standsAlone ? (lineHeight * 0.35).rounded() : 0,
-                    identity: "math:\(region.key):\(size)"
+                    identity: "math:\(region.key):\(size):\(region.equationNumber.debugDescription)"
                 ))
+                replacements.last?.equationNumber = equationNumber
             }
         }
 
@@ -179,7 +187,7 @@ extension SourceTextView {
     private func resolvedInclusion(_ label: VisualLabel, path: String) -> (VisualLabel, NSImage?) {
         let preview = inclusionPreviews[path]
         let caption = preview?.caption ?? preview?.title ?? path
-        if let preview, configuration.showsRenderedMath, let block = preview.block, let rendered = renderedMath[block.key] {
+        if let preview, configuration.showsRenderedMath, let block = preview.block, let rendered = rendered(block)?.math {
             // A float is typeset with its caption, so nothing goes beneath it.
             return (VisualLabel(range: label.range, text: block.isFloat ? "" : caption, kind: .preview(systemImage: preview.systemImage, onPaper: true)), rendered.image)
         }
@@ -436,7 +444,9 @@ extension SourceTextView {
 
     /// Tells replacements drawing different images apart, so a reloaded figure is redrawn.
     private static func imageIdentity(_ image: NSImage?) -> String {
-        image.map { String(ObjectIdentifier($0).hashValue) } ?? "none"
+        // External TexLab specialist
+        if let drawing = image as? VisualRunDrawing { return drawing.identity }
+        return image.map { String(ObjectIdentifier($0).hashValue) } ?? "none"
     }
 
     /// Fits what spans the text's width, such as the preamble's bar, to a new width.

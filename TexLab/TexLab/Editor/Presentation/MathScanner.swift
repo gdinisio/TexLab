@@ -22,9 +22,23 @@ nonisolated struct MathRegion: Sendable, Equatable {
     var isBlock = false
     /// A figure or table float, typeset with its caption.
     var isFloat = false
+    // External TexLab specialist
+    /// The numbers its captions had when the document was typeset last.
+    var captionNumbers: [String] = []
+    var numberIsStale = false
+    /// The number printed beside display math.
+    var equationNumber: VisualNumber?
 
     /// Identifies the rendering of this region, so identical formulas share one image.
-    var key: String { (isBlock ? "B:" : isDisplay ? "D:" : "I:") + snippet }
+    var key: String { (isBlock ? "B:" : isDisplay ? "D:" : "I:") + numberedSnippet }
+
+    // External TexLab specialist
+    /// What is typeset: a float with its captions' numbers, if they are known.
+    var numberedSnippet: String {
+        guard !captionNumbers.isEmpty else { return snippet }
+        let numbers = captionNumbers.map { "\\or " + $0 }.joined()
+        return snippet.replacingOccurrences(of: "\\TexLabFloat{", with: "\\TexLabFloat[\(numbers)]{")
+    }
 
     func shifted(by delta: Int) -> MathRegion {
         var copy = self
