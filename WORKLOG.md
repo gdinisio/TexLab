@@ -2,6 +2,25 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## Unfinished, on branches
+
+*By: External TexLab specialist.* Each is one commit on v1.56, builds, and isn't fully tested
+or merged: `wip/tables` (edit tables in place, resize figures by dragging), `wip/final-check`
+(a check before submitting), `wip/numbers` (real numbers instead of labels, more of a
+document's own commands) and `wip/document-setup` (a page for packages, commands, theorems and
+page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
+
+## 2027-01-01 — Snippets (v1.59)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- `SnippetSource` makes snippets from the project's own environments, `SnippetDetector` finds
+  what is typed often, and `SnippetStore` keeps what the writer saved.
+- A trigger without its backslash works only alone on a line, and only with Tab, so that
+  Return stays a new line.
+
 ## 2027-01-01 — Plots, and chapters opened alone (v1.58)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*

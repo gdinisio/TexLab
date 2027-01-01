@@ -23,7 +23,8 @@ extension SourceTextView {
             return
         }
         let selection = selectedRange()
-        guard selection.length == 0, let query = CompletionEngine.query(at: selection.location, in: storage.mutableString) else {
+        // External TexLab specialist
+        guard selection.length == 0, let query = completionQuery(at: selection.location) else {
             hideCompletion()
             if explicit {
                 NSSound.beep()
@@ -59,7 +60,8 @@ extension SourceTextView {
     static func opensCompletion(for query: CompletionQuery, afterTyping typed: String?) -> Bool {
         guard let typed, typed.count == 1, let character = typed.first else { return false }
         switch query.mode {
-        case .command:
+        // External TexLab specialist
+        case .command, .snippet:
             return character.isLetter && !query.partial.isEmpty
         case .argument:
             return character == "{" || character == "," || character.isLetter || character.isNumber
@@ -99,6 +101,12 @@ extension SourceTextView {
         case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
             completionPopup.moveSelection(by: 8)
         case #selector(NSResponder.insertNewline(_:)):
+            // External TexLab specialist
+            // A word alone on its line may be just that: only Tab takes its snippet.
+            if completionPopup.selectedItem?.kind == .snippet, completionQuery(at: selectedRange().location)?.mode == .snippet {
+                hideCompletion()
+                return false
+            }
             // Return after a command typed in full that has nothing to add starts a new line.
             if let item = completionPopup.selectedItem, item.kind == .command, item.argumentCount == 0,
                let storage = textStorage,
@@ -123,7 +131,7 @@ extension SourceTextView {
     /// an environment is closed, and the insertion point moves past a reference's brace.
     func acceptCompletion(_ chosen: CompletionItem?) {
         guard let storage = textStorage, let item = chosen ?? completionPopup.selectedItem,
-              let query = CompletionEngine.query(at: selectedRange().location, in: storage.mutableString) else {
+              let query = completionQuery(at: selectedRange().location) else { // External TexLab specialist
             hideCompletion()
             return
         }
@@ -132,11 +140,19 @@ extension SourceTextView {
         defer {
             isAcceptingCompletion = false
         }
+        // External TexLab specialist
+        if let snippet = item.snippet {
+            insert(snippet.template, named: snippet.name, replacing: query.range)
+            return
+        }
         insertText(item.insertion, replacementRange: query.range)
         let text = storage.mutableString
         let end = selectedRange().location
 
         switch query.mode {
+        // External TexLab specialist
+        case .snippet:
+            break
         case .command:
             let hasBrace = end < text.length && text.character(at: end) == Char.openBrace
             guard item.argumentCount > 0, !hasBrace else { return }

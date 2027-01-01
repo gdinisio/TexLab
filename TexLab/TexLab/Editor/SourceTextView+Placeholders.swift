@@ -29,6 +29,8 @@ extension SourceTextView {
         guard placeholderSpan != nil else { return }
         placeholderStops = []
         placeholderSpan = nil
+        // External TexLab specialist
+        snippetFilling.blanks.removeAll()
         needsDisplay = true
     }
 
@@ -36,6 +38,8 @@ extension SourceTextView {
     /// it usually does instead.
     func moveToPlaceholder(forward: Bool) -> Bool {
         guard placeholderSpan != nil else { return false }
+        // External TexLab specialist
+        finishSnippetBlank(movingForward: forward)
         let selection = selectedRange()
         guard isInsidePlaceholderSpan(selection) else {
             endPlaceholders()
@@ -81,6 +85,8 @@ extension SourceTextView {
     /// Text typed at a placeholder goes before it, so it stays just after what was typed.
     func placeholdersTextWillChange(editedRange: NSRange, changeInLength delta: Int) {
         guard let span = placeholderSpan else { return }
+        // External TexLab specialist
+        snippetFilling.textWillChange(editedRange: editedRange, changeInLength: delta)
         let start = editedRange.location
         let newEnd = NSMaxRange(editedRange)
         let oldEnd = newEnd - delta

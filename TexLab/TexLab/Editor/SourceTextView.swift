@@ -120,6 +120,9 @@ final class SourceTextView: NSTextView {
     var placeholderStops: [Int] = []
     /// The text the snippet occupies, while it has placeholders.
     var placeholderSpan: NSRange?
+    // External TexLab specialist
+    /// The blanks of the snippet, and the snippets that can be typed.
+    let snippetFilling = SnippetFilling()
 
     // MARK: - Creation
 

@@ -197,6 +197,9 @@ final class DocumentSession {
     @ObservationIgnored var findTask: Task<Void, Never>?
     @ObservationIgnored var liveIssuesTask: Task<Void, Never>?
     @ObservationIgnored var recordedProjectID: String?
+    // External TexLab specialist
+    /// What the window knows about snippets.
+    let snippets = SessionSnippets()
     /// Identifies an untitled document's build folder.
     let sessionID = UUID()
 
@@ -283,6 +286,8 @@ final class DocumentSession {
         mathRenderTask?.cancel()
         needsAnotherMathRender = false
         stopProject()
+        // External TexLab specialist
+        snippets.task?.cancel()
         automaticTypesetTask?.cancel()
         typesetTask?.cancel()
         needsAnotherTypeset = false
@@ -442,6 +447,8 @@ final class DocumentSession {
         }
         updateLivePreview()
         checkLiveIssues()
+        // External TexLab specialist
+        updateProjectSnippets()
 
         // Whether this is a main file or a part of one decides the project's main file.
         let projectKey = "\(ProjectIndex.isMainDocument(text))|\(MagicComments(text: text).root ?? "")"

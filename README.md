@@ -88,6 +88,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   ⌘/ comments lines.
 - **Plots** — Insert ▸ Plot… turns functions written by hand, such as `2sin x`, into a
   pgfplots drawing, with a preview as you type.
+- **Snippets** — the project's own environments are ready to type (`\lem`, Tab), ⌥⌘S saves a
+  selection, and Insert ▸ My Snippets… lists them.
 - **Preview of references** — rest the pointer on a `\ref`, `\cref` or `\cite` to see the
   equation, figure, theorem or source it points to; click it to go there.
 - **Preview while editing** — while the insertion point is in a formula, a TikZ drawing,

@@ -52,7 +52,8 @@ final class CompletionPopup {
         let panel = self.panel ?? makePanel()
         let rows = CGFloat(min(items.count, Self.visibleRows))
         // Citations and labels have more to say than fits beside them.
-        let hasFooter = items.contains { ($0.kind == .citation || $0.kind == .label) && $0.detail != nil }
+        // External TexLab specialist
+        let hasFooter = items.contains { (($0.kind == .citation || $0.kind == .label) && $0.detail != nil) || $0.kind == .snippet }
         let size = NSSize(width: Self.width, height: rows * Self.rowHeight + 8 + (hasFooter ? Self.footerHeight : 0))
         model.showsFooter = hasFooter
 
@@ -165,7 +166,8 @@ struct CompletionListView: View {
     private var footer: some View {
         let item = model.items.indices.contains(model.selectedIndex) ? model.items[model.selectedIndex] : nil
         return HStack(spacing: 6) {
-            Text(verbatim: item?.detail ?? "")
+            // External TexLab specialist
+            Text(verbatim: item?.snippet?.template.summary ?? item?.detail ?? "")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -230,6 +232,8 @@ private struct CompletionRow: View {
         case .citation: .orange
         case .file: .teal
         case .package, .documentClass: .brown
+        // External TexLab specialist
+        case .snippet: .pink
         }
     }
 }

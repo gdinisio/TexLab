@@ -9,6 +9,8 @@ import Foundation
 nonisolated struct CompletionItem: Identifiable, Hashable, Sendable {
     nonisolated enum Kind: Sendable, Hashable {
         case command, environment, label, citation, file, package, documentClass
+        // External TexLab specialist
+        case snippet
     }
 
     var kind: Kind
@@ -23,6 +25,9 @@ nonisolated struct CompletionItem: Identifiable, Hashable, Sendable {
     var systemImage: String
     /// The braced arguments a command takes, which completing it adds.
     var argumentCount = 0
+    // External TexLab specialist
+    /// What is inserted instead, for a snippet.
+    var snippet: PersonalSnippet?
 
     var id: String { "\(kind)|\(insertion)|\(source ?? "")" }
 }
@@ -34,6 +39,9 @@ nonisolated struct CompletionQuery: Equatable, Sendable {
         case command
         /// The argument of `command`, such as `ref` or `includegraphics`.
         case argument(String)
+        // External TexLab specialist
+        /// A snippet's trigger on a line of its own.
+        case snippet
     }
 
     var mode: Mode
@@ -70,6 +78,10 @@ nonisolated struct CompletionSources: Sendable {
     var files: [File] = []
     var commands: [Command] = []
     var environments: Set<String> = []
+    // External TexLab specialist
+    /// The writer's snippets, and those made from the project's environments.
+    var snippets: [PersonalSnippet] = []
+    var projectSnippets: [PersonalSnippet] = []
 }
 
 /// Works out what to complete at the insertion point and ranks the candidates: exact-case
@@ -134,7 +146,14 @@ nonisolated enum CompletionEngine {
     static func items(for query: CompletionQuery, in text: NSString, sources: CompletionSources) -> [CompletionItem] {
         switch query.mode {
         case .command:
-            return rank(commandItems(sources), partial: query.partial) { [$0.title.dropFirst().description] }
+            // External TexLab specialist
+            let snippets = (sources.snippets + sources.projectSnippets).filter { !$0.trigger.isEmpty }.map { CompletionItem($0) }
+            return rank(snippets + commandItems(sources), partial: query.partial) { item in
+                [item.title.dropFirst().description] + (item.snippet.map { [$0.name] } ?? [])
+            }
+        // External TexLab specialist
+        case .snippet:
+            return sources.snippets.filter { $0.trigger == query.partial }.map { CompletionItem($0) }
         case .argument(let command):
             return argumentItems(for: command, query: query, in: text, sources: sources)
         }

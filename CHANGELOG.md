@@ -3,6 +3,17 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.59 — Say it once
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Snippets that set themselves up.** The environments your project defines are ready at once:
+  type `\lem` and press Tab for a lemma and its proof, and Tab again to move through the blanks.
+- **Save any selection as a snippet** with ⌥⌘S, then Return. Blanks that repeat fill together.
+- **TexLab notices what you type often** and offers once, in the status bar, to make it a snippet.
+- **Insert ▸ My Snippets…** lists them all; click a part of one to make it a blank.
+
 ## v1.58 — Draw the curve
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

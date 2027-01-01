@@ -81,6 +81,8 @@ struct ProjectWindowView: View {
                 session.isShowingPackagePicker = false
             }
         }
+        // External TexLab specialist
+        .snippetSheets(session)
         .fileExporter(
             isPresented: $session.isExportingPDF,
             document: session.isExportingPDF ? session.pdfExportDocument : nil,

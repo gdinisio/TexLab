@@ -99,6 +99,10 @@ struct TexLabCommands: Commands {
         CommandMenu("Insert") {
             InsertMenuContent(session: session)
                 .disabled(session == nil)
+            // External TexLab specialist
+            Divider()
+            SnippetCommands(session: session)
+                .disabled(session == nil)
         }
 
         CommandMenu("Format") {

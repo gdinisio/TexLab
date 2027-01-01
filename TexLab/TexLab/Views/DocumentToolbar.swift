@@ -248,6 +248,8 @@ struct InsertMenuContent: View {
             snippetMenu("Spacing and Breaks", systemImage: "arrow.down.to.line", snippets: SnippetCatalog.breaks)
         }
         Divider()
+        // External TexLab specialist
+        SnippetsMenu(session: session)
         Button("Symbol…", systemImage: "function") {
             session?.isShowingSymbols = true
         }

@@ -39,6 +39,9 @@ extension DocumentSession {
             CompletionSources.Command(name: command.name, argumentCount: command.argumentCount, fileName: command.file.map(ProjectFileKind.displayName(of:)))
         }
         sources.environments = DefinitionFinder.environmentDefinitions(in: text).union(project?.environments ?? [])
+        // External TexLab specialist
+        sources.snippets = ownSnippets
+        sources.projectSnippets = environmentSnippets
         return sources
     }
 

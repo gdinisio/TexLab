@@ -19,6 +19,9 @@ struct StatusBar: View {
 
             Spacer(minLength: 12)
 
+            // External TexLab specialist
+            SnippetSuggestionView(session: session)
+
             Text("^[\(session.wordCount) word](inflect: true)")
                 .monospacedDigit()
 

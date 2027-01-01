@@ -78,6 +78,8 @@ extension DocumentSession {
                 }
                 // Labels and bibliography entries elsewhere in the project may have changed.
                 self.checkLiveIssues()
+                // External TexLab specialist
+                self.updateProjectSnippets()
             }
             // Remember the project for the Welcome window, once per project.
             let recentID = "\(snapshot.folder.path(percentEncoded: false))|\(snapshot.mainFile?.path(percentEncoded: false) ?? "")"

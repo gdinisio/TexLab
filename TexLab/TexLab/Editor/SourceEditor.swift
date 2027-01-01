@@ -45,6 +45,9 @@ struct SourceEditor: NSViewRepresentable {
         }
         // External TexLab specialist
         textView.referenceHover.previewer = session.referencePreviewer
+        textView.snippetFilling.snippets = { [weak session] in
+            session?.ownSnippets ?? []
+        }
         textView.preambleStateDidChange = { [weak session] state in
             session?.preambleState = state
         }
@@ -122,6 +125,13 @@ struct SourceEditor: NSViewRepresentable {
                 item.target = self
                 item.tag = sourceView.lineIndex.lineNumber(at: max(charIndex, 0))
                 item.image = NSImage(systemSymbolName: "doc.richtext", accessibilityDescription: nil)
+                items.append(item)
+            }
+            // External TexLab specialist
+            if view.selectedRange().length > 0 {
+                let item = NSMenuItem(title: String(localized: "Save as Snippet…"), action: #selector(saveAsSnippet(_:)), keyEquivalent: "")
+                item.target = self
+                item.image = NSImage(systemSymbolName: "text.badge.plus", accessibilityDescription: nil)
                 items.append(item)
             }
             guard !items.isEmpty else { return menu }
