@@ -430,6 +430,9 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                 kept.append(replacement)
             } else if replacement.range.location >= oldEnd {
                 kept.append(replacement.movingBy(delta))
+            // External TexLab specialist
+            } else if replacement.isTableEditor, editedRange.location > replacement.range.location, oldEnd < NSMaxRange(replacement.range) {
+                kept.append(replacement.adjusted(editedRange: editedRange, changeInLength: delta))
             } else {
                 let start = min(replacement.range.location, editedRange.location)
                 let end = max(NSMaxRange(replacement.range) + delta, NSMaxRange(editedRange))

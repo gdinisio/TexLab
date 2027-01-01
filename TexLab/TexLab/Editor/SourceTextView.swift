@@ -40,6 +40,10 @@ final class SourceTextView: NSTextView {
     /// What the last click was on, for a double click: the first click of it shows the source.
     var clickedPicture: (point: NSPoint, image: NSImage, title: String, url: URL?)?
 
+    // External TexLab specialist
+    /// The table or picture being changed where it's drawn.
+    let inPlace = InPlaceEditing()
+
     private var currentLineRect: NSRect?
     private var pointerTrackingArea: NSTrackingArea?
     /// Whether the selection is being moved by a key or the mouse, which pass over what is
@@ -731,6 +735,13 @@ final class SourceTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         hideCompletion()
+        // External TexLab specialist
+        inPlace.isTrackingMouse = true
+        let openTable = inPlace.table
+        defer {
+            inPlace.isTrackingMouse = false
+            if openTable != nil, openTable === inPlace.table { finishTableEditingIfLeft() }
+        }
         let point = convert(event.locationInWindow, from: nil)
         // External TexLab specialist
         let clicked = clickedPicture
@@ -763,6 +774,8 @@ final class SourceTextView: NSTextView {
             default:
                 break
             }
+            // External TexLab specialist
+            if case .math(_, let region) = replacement.kind, beginTableEditing(region, at: point) { return }
             switch replacement.kind {
             case .math(_, let region):
                 // Clicking a formula edits it: its source appears with the caret at the end.
@@ -970,6 +983,8 @@ final class SourceTextView: NSTextView {
         if became {
             DispatchQueue.main.async { [weak self] in
                 self?.updateEditingPreview()
+                // External TexLab specialist
+                self?.finishTableEditingIfLeft()
             }
         }
         return became

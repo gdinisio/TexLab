@@ -95,6 +95,8 @@ extension SourceTextView {
                     let traits = styled.fontDescriptor.symbolicTraits
                     label.kind = .value(scale: (Double(styled.pointSize / base) * 50).rounded() / 50, bold: traits.contains(.bold), italic: traits.contains(.italic))
                 }
+                // External TexLab specialist
+                label = labelWhileResizing(label)
                 var space = VisualSpace()
                 if case .space(let made) = label.kind { space = made }
                 let width = room(at: label.range.location)
@@ -168,7 +170,10 @@ extension SourceTextView {
             }
         }
 
+        // External TexLab specialist
+        placeInPlaceEditors(in: &replacements, room: room)
         manager.setReplacements(replacements)
+        positionInPlaceEditors()
         lineNumberRuler?.needsDisplay = true
         updateEditingPreview()
         preambleStateMayHaveChanged()
@@ -305,6 +310,8 @@ extension SourceTextView {
         presentationLayoutManager?.textWillChange(editedRange: editedRange, changeInLength: delta)
         editingPreviewTextWillChange(editedRange: editedRange, changeInLength: delta)
         packagePromptTextWillChange(editedRange: editedRange, changeInLength: delta)
+        // External TexLab specialist
+        inPlaceTextWillChange(editedRange: editedRange, changeInLength: delta)
         let oldEnd = NSMaxRange(editedRange) - delta
 
         func survives(_ range: NSRange) -> Int? {
@@ -328,7 +335,10 @@ extension SourceTextView {
             }
             return shifted
         }
-        visualElements = visualElements.compactMap { element in survives(element.range).map { element.shifted(by: $0) } }
+        // External TexLab specialist
+        visualElements = visualElements.compactMap { element in
+            survives(element.range).map { element.shifted(by: $0) } ?? elementKeptWhileWriting(element, editedRange: editedRange, changeInLength: delta)
+        }
         foldableRegions = foldableRegions.compactMap { region in survives(region.range).map { region.shifted(by: $0) } }
         folds = folds.compactMap { region in survives(region.range).map { region.shifted(by: $0) } }
     }
@@ -454,6 +464,8 @@ extension SourceTextView {
     /// Shows the text pointer over the text, and the arrow over something collapsed, which
     /// is clicked like a button.
     func updatePointer(with event: NSEvent) {
+        // External TexLab specialist
+        updatePictureHandle(with: event)
         // Not where something else is on top: the package prompt, or the preview's divider.
         guard let content = window?.contentView,
               content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) === self else { return }

@@ -80,7 +80,9 @@ enum VisualLabelRenderer {
             if let width, width.points > 0 || width.fraction > 0 {
                 // As wide as the document asks, as long as it fits the editor.
                 let wanted = CGFloat(width.points) * font.pointSize / 10 + CGFloat(width.fraction) * availableWidth
-                let scale = min(min(wanted, availableWidth - 2) / image.size.width, lineHeight * 24 / image.size.height)
+                // External TexLab specialist
+                // At its real proportion to the text, so resizing it shows what it will be.
+                let scale = min(min(wanted, availableWidth - 2) / image.size.width, lineHeight * 60 / image.size.height)
                 return (CGSize(width: floor(image.size.width * scale), height: ceil(image.size.height * scale) + 8), 4)
             }
             let maxHeight = lineHeight * 12
