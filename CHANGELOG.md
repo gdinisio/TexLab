@@ -3,6 +3,17 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.58 — Draw the curve
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Insert ▸ Plot…** draws functions as you type them, the way you would write them: `2sin x`,
+  `|x|` or `\frac{1}{x}`. It inserts the pgfplots code, and adds the package if it is missing.
+  Curves break where they should, at asymptotes and where they aren't defined.
+- **Chapters open without false errors.** One opened on its own was typeset before its main
+  file was found, so each command and environment defined there was reported as an error.
+
 ## v1.57 — See where it points
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

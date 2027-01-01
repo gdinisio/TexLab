@@ -66,6 +66,10 @@ struct ProjectWindowView: View {
         .sheet(isPresented: $session.isShowingTableSheet) {
             TableSheet(session: session)
         }
+        // External TexLab specialist
+        .sheet(isPresented: $session.isShowingPlotSheet) {
+            PlotSheet(session: session)
+        }
         .sheet(isPresented: $session.isShowingGoToLine) {
             GoToLineSheet(session: session)
         }

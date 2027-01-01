@@ -372,7 +372,10 @@ nonisolated enum ProjectIndex {
     /// A complete document in the folder or its parents that includes `url` with `\input`,
     /// `\include`, `\subfile` or `\import`.
     static func fileIncluding(_ url: URL) -> URL? {
-        let target = url.standardizedFileURL.deletingPathExtension().path(percentEncoded: false)
+        // External TexLab specialist
+        // Without its extension first, as `includedPaths` has them: a folder with two names, such
+        // as /tmp, is shortened only for files that exist.
+        let target = url.deletingPathExtension().standardizedFileURL.path(percentEncoded: false)
         var folder = url.deletingLastPathComponent()
         for _ in 0..<3 {
             let candidates = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []

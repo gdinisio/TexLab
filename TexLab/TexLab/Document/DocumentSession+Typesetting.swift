@@ -48,6 +48,11 @@ extension DocumentSession {
 
     /// Typesets the document, or queues another run if one is in progress.
     func typeset() {
+        typeset(knowsProject: false)
+    }
+
+    // External TexLab specialist
+    private func typeset(knowsProject: Bool) {
         automaticTypesetTask?.cancel()
         guard !isTypesetting else {
             needsAnotherTypeset = true
@@ -62,6 +67,19 @@ extension DocumentSession {
 
         // A `% !TEX root` comment typesets the main file of a multi-file project instead.
         let magic = MagicComments(text: text)
+        // External TexLab specialist
+        // A chapter just opened has to know its main file first: typeset alone, every command
+        // the main file defines is an error.
+        if !knowsProject, project == nil, fileURL != nil, magic.root == nil, !ProjectIndex.isMainDocument(text) {
+            automaticTypesetTask = Task { [weak self] in
+                for _ in 0..<50 where self?.project == nil {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled else { return }
+                }
+                self?.typeset(knowsProject: true)
+            }
+            return
+        }
         var rootURL: URL?
         var rootEngine: TypesettingEngine?
         if let root = magic.root, let directory = documentDirectory {

@@ -147,6 +147,8 @@ final class DocumentSession {
     var isImportingImage = false
     var imageImportPurpose: ImageImportPurpose = .figure
     var isShowingTableSheet = false
+    // External TexLab specialist
+    var isShowingPlotSheet = false
     var isShowingPackagePicker = false
     var isShowingGoToLine = false
     var isExportingPDF = false

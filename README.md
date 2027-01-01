@@ -86,6 +86,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   (Option-Return inserts a plain line break); brackets and `$` pair automatically, and
   typing an opening bracket with a selection wraps it; Tab and Shift-Tab indent lines;
   ⌘/ comments lines.
+- **Plots** — Insert ▸ Plot… turns functions written by hand, such as `2sin x`, into a
+  pgfplots drawing, with a preview as you type.
 - **Preview of references** — rest the pointer on a `\ref`, `\cref` or `\cite` to see the
   equation, figure, theorem or source it points to; click it to go there.
 - **Preview while editing** — while the insertion point is in a formula, a TikZ drawing,

@@ -191,6 +191,12 @@ private struct ContentToolbarItems: CustomizableToolbarContent {
                 session.isShowingTableSheet = true
             }
         }
+        // External TexLab specialist
+        ToolbarItem(id: "plot", showsByDefault: false) {
+            ToolButton("Plot", systemImage: "point.topleft.down.to.point.bottomright.curvepath", help: "Plot functions of x with pgfplots") {
+                session.isShowingPlotSheet = true
+            }
+        }
         ToolbarItem(id: "bulletedList", showsByDefault: false) {
             SnippetButton(session: session, snippet: SnippetCatalog.bulletedList, title: "Bullets", help: "Insert a bulleted list")
         }

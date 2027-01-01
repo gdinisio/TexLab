@@ -151,7 +151,8 @@ extension DocumentSession {
 
     /// Applies a preamble edit to the shown file if it has a preamble, or else to the
     /// project's main file.
-    private func editPreamble(actionName: String, _ change: @escaping (String) -> (range: NSRange, text: String)?) {
+    // External TexLab specialist
+    func editPreamble(actionName: String, _ change: @escaping (String) -> (range: NSRange, text: String)?) {
         if (text as NSString).range(of: "\\begin{document}").location != NSNotFound {
             if let edit = change(text) {
                 editor.replace(edit.range, with: edit.text, actionName: actionName)

@@ -224,6 +224,11 @@ struct InsertMenuContent: View {
             Button("Table…", systemImage: "tablecells.badge.ellipsis") {
                 session?.isShowingTableSheet = true
             }
+            // External TexLab specialist
+            Button("Plot…", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
+                session?.isShowingPlotSheet = true
+            }
+            .disabled(session?.supportsVisualEditor != true)
         }
         Divider()
         Group {

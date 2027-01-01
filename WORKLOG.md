@@ -2,6 +2,22 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## 2027-01-01 — Plots, and chapters opened alone (v1.58)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Found and fixed
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| A chapter opens with dozens of errors | It was typeset as the window opened, before the project scan had found its main file. It now waits for the scan, up to 5 s. | `typeset(knowsProject:)` |
+| The main file isn't found in a folder with two names, such as `/tmp` | One path was shortened and the other wasn't. | `ProjectIndex.fileIncluding` |
+
+### Left open
+
+- A plot already in the text can't be opened in the sheet again. Very fast wiggles, such as
+  `sin(1/x)` near 0, are approximate.
+
 ## 2027-01-01 — Previews of references (v1.57)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
