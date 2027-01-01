@@ -65,7 +65,19 @@ nonisolated enum MathRenderer {
             let preambles = [preamble.map(sanitized), isBlock ? blockPreamble : minimalPreamble].compactMap { $0 }
             for candidate in preambles {
                 if Task.isCancelled { return rendered }
-                if let results = await run(group, preamble: candidate, jobName: isBlock ? "blocks" : "math", executable: executable, distribution: distribution, directory: directory, sourceDirectory: sourceDirectory) {
+                // External TexLab specialist
+                // One that makes TeX stop, such as a drawing with a value set outside it,
+                // leaves no PDF. The others are typeset without it.
+                var remaining = group
+                var results: [String: RenderedMath]?
+                for _ in 0..<8 where !remaining.isEmpty && !Task.isCancelled {
+                    var fatal: Int?
+                    results = await run(remaining, preamble: candidate, jobName: isBlock ? "blocks" : "math", executable: executable, distribution: distribution, directory: directory, sourceDirectory: sourceDirectory, fatalSnippet: &fatal)
+                    guard results == nil, let fatal, remaining.indices.contains(fatal - 1) else { break }
+                    remaining.remove(at: fatal - 1)
+                    results = [:]
+                }
+                if let results {
                     rendered.merge(results) { _, new in new }
                     break
                 }
@@ -86,7 +98,9 @@ nonisolated enum MathRenderer {
         executable: URL,
         distribution: TeXDistribution,
         directory: URL,
-        sourceDirectory: URL?
+        sourceDirectory: URL?,
+        // External TexLab specialist
+        fatalSnippet: inout Int?
     ) async -> [String: RenderedMath]? {
         var source = "\\documentclass{article}\n" + preamble + "\n"
         if snippets.contains(where: { $0.value.isFloat }) {
@@ -132,12 +146,15 @@ nonisolated enum MathRenderer {
             outputFile: directory.appending(path: "\(jobName).console.txt"),
             timeout: 60
         )
-        guard result.launchError == nil, !result.wasCancelled, !result.timedOut,
-              let document = PDFDocument(url: directory.appending(path: "\(jobName).pdf")),
-              document.pageCount == snippets.count else { return nil }
-
+        // External TexLab specialist
+        guard result.launchError == nil, !result.wasCancelled, !result.timedOut else { return nil }
         let logData = (try? Data(contentsOf: directory.appending(path: "\(jobName).log"))) ?? Data()
         let report = PreviewReport(log: String(decoding: logData, as: UTF8.self))
+        guard let document = PDFDocument(url: directory.appending(path: "\(jobName).pdf")),
+              document.pageCount == snippets.count else {
+            fatalSnippet = report.unfinishedSnippet
+            return nil
+        }
 
         var rendered: [String: RenderedMath] = [:]
         for (index, snippet) in snippets.enumerated() {
@@ -173,6 +190,9 @@ nonisolated private struct PreviewReport {
     var depths: [Int: CGFloat] = [:]
     /// Formulas with errors.
     var failedSnippets: Set<Int> = []
+    // External TexLab specialist
+    /// The formula TeX stopped in, when it didn't reach the end.
+    var unfinishedSnippet: Int?
     /// The margin `tightpage` adds below each formula, in PDF points.
     var bottomBorder: CGFloat = 1
 
@@ -202,5 +222,7 @@ nonisolated private struct PreviewReport {
                 failedSnippets.insert(current)
             }
         }
+        // External TexLab specialist
+        unfinishedSnippet = current
     }
 }

@@ -3,6 +3,29 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.55 — Room for everything
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Previews no longer cover the text.** The typeset version of what you're editing sits
+  below its source, in room the following lines make by moving down. A formula in a line of
+  text shows its preview only once you change it, not each time the insertion point passes.
+- **Text and formulas stay in their column.** After an edit, lines could keep positions from
+  an earlier layout until the divider was moved, and formulas were drawn past the edge or
+  over the text. Whole paragraphs are now laid out again, with those a hidden line break
+  joins to them, and drawings are placed by their own position in the line.
+- **Even bullets.** List items line up, also after a hidden `\begin` or `\end`.
+- **Fewer ways to crash.** Each accessibility query of the editor raised an exception in the
+  line number gutter, which could leave the app to crash later, while hovering or clicking.
+- **Select All keeps the document typeset.** Only what either end of a selection touches
+  shows its source.
+- **One broken drawing no longer hides the rest.** A drawing that made TeX stop, for example
+  by using a value set outside it, left every drawing and table of the file without a
+  preview. The others are now typeset without it.
+- **Typeset from the start.** A document could open showing its raw markup, when its first
+  analysis finished before there was an editor to show it.
+
 ## v1.54 — No crash at the end of a file
 
 - TexLab quit when the insertion point was at the very end of a file that doesn't end with

@@ -239,6 +239,9 @@ final class SyntaxHighlighter {
     private(set) var blocks: [VisualBlock] = []
     /// The centred, trailing and quoted paragraphs of the text, in the Visual editor.
     private var alignments: [VisualAlignment] = []
+    // External TexLab specialist
+    /// What the text's environments are, which decides the lines that are hidden.
+    private var catalog: VisualCatalog?
     /// The code font's name, for `\texttt` in the Visual editor.
     private var codeFontName: String {
         theme.codeFontName
@@ -277,9 +280,12 @@ final class SyntaxHighlighter {
         guard stylesFormatting else {
             blocks = []
             alignments = []
+            // External TexLab specialist
+            catalog = nil
             return
         }
         let catalog = VisualCatalog(storage.mutableString, definitions: definitions)
+        self.catalog = catalog
         blocks = VisualBlockScanner.scan(storage.mutableString, catalog: catalog)
         alignments = LayoutScanner.alignments(in: storage.mutableString, catalog: catalog)
     }
@@ -339,8 +345,18 @@ final class SyntaxHighlighter {
     private func styleParagraphs(of storage: NSTextStorage, in range: NSRange) {
         let string = storage.mutableString
         let location = min(range.location, string.length)
-        let lines = string.lineRange(for: NSRange(location: location, length: min(range.length, string.length - location)))
+        // External TexLab specialist
+        var lines = string.lineRange(for: NSRange(location: location, length: min(range.length, string.length - location)))
         guard lines.length > 0 else { return }
+        // Hidden lines are laid out with the line after them, so they are styled with it.
+        while lines.location > 0 {
+            let previous = string.lineRange(for: NSRange(location: lines.location - 1, length: 0))
+            guard isHiddenLine(previous, in: string) else { break }
+            lines = NSUnionRange(previous, lines)
+        }
+        while NSMaxRange(lines) < string.length, isHiddenLine(string.lineRange(for: NSRange(location: NSMaxRange(lines) - 1, length: 0)), in: string) {
+            lines = NSUnionRange(lines, string.lineRange(for: NSRange(location: NSMaxRange(lines), length: 0)))
+        }
         let lineHeight = theme.lineHeight
         storage.addAttribute(.paragraphStyle, value: theme.paragraphStyle, range: lines)
 
@@ -401,6 +417,33 @@ final class SyntaxHighlighter {
                 style.paragraphSpacing = (lineHeight * 0.25).rounded()
             }
         }
+        // External TexLab specialist
+        styleHiddenLines(of: storage, in: lines)
+    }
+
+    /// Gives hidden lines the style of the line that shows after them. Their line breaks are
+    /// hidden too, so TextKit sets the two as one paragraph, in the style of its start.
+    private func styleHiddenLines(of storage: NSTextStorage, in lines: NSRange) {
+        let string = storage.mutableString
+        var hiddenStart: Int?
+        var location = lines.location
+        while location < NSMaxRange(lines) {
+            let line = string.lineRange(for: NSRange(location: location, length: 0))
+            if isHiddenLine(line, in: string) {
+                hiddenStart = hiddenStart ?? line.location
+            } else if let start = hiddenStart {
+                if let style = storage.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) {
+                    storage.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: line.location - start))
+                }
+                hiddenStart = nil
+            }
+            location = max(NSMaxRange(line), location + 1)
+        }
+    }
+
+    private func isHiddenLine(_ line: NSRange, in string: NSString) -> Bool {
+        guard let catalog else { return false }
+        return LayoutScanner.isHiddenLine(line, in: string, catalog: catalog)
     }
 
     /// Sets a list in, its items hanging beside their labels. A list in another is set in
@@ -412,7 +455,8 @@ final class SyntaxHighlighter {
         var location = range.location
         while location < NSMaxRange(range) {
             let line = string.lineRange(for: NSRange(location: location, length: 0))
-            let isItem = !inner.contains { NSLocationInRange(line.location, $0.range) } && LayoutScanner.startsWithItem(at: line.location, in: string)
+            // External TexLab specialist
+            let isItem = !inner.contains { NSLocationInRange(line.location, $0.range) } && LayoutScanner.startsWithItem(line, in: string)
             change(line) { style in
                 style.firstLineHeadIndent += isItem ? indent : indent + hang
                 style.headIndent += indent + hang

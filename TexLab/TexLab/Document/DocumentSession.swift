@@ -248,6 +248,18 @@ final class DocumentSession {
         isStarted = true
         observeFileEvents()
         configureLivePreview()
+        // External TexLab specialist
+        if !editor.isAvailable {
+            // The window can appear before its editor is made; what the analysis finds is
+            // shown once there is one.
+            editor.didAttach = { [weak self] in
+                guard let self else { return }
+                self.editor.didAttach = nil
+                self.configureLivePreview()
+                self.analyze()
+                self.updateIssueMarkers()
+            }
+        }
         analyze()
         startProject()
         if UserDefaults.standard.bool(forKey: SettingsKey.typesetsAutomatically) {

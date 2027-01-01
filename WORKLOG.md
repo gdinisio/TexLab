@@ -1,0 +1,69 @@
+# Work log
+
+What was done, and what was learned that the code alone doesn't say. Newest first.
+
+## 2027-01-01 — Visual editor: crashes, margins, previews (v1.55)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Asked for
+
+Crashes in the Visual editor, also on Select All; text that only fits its column after the
+divider is moved; previews that cover the text.
+
+### Found and fixed
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| Crashes while hovering or clicking | The gutter was "not an accessibility element", so a scroll view asked for its children put nil in an array. The exception, swallowed on its way through Swift frames, can leave Swift's record of the running task broken, and a later event crashes. | `LineNumberRulerView` |
+| Text and formulas in old positions | Only changed characters were laid out again. A hidden line break joins two paragraphs, and both need it. | `PresentationLayoutManager.relayout` |
+| Formulas past the edge or over text | `boundingRect(forGlyphRange:)` is wrong when a line breaks inside a formula's hidden source. | `PresentationLayoutManager.drawGlyphs` |
+| Uneven bullets | TextKit puts null glyphs that start a line on the line before, so the item got the indent of a continuation line. | `startsParagraph`, `styleHiddenLines` |
+| Raw markup on opening | The first analysis could finish before there was a text view. | `DocumentSession.start` |
+| No drawing in a file has a preview | One drawing made TeX stop, which left no PDF for any of them. That one is now left out and the rest run again. | `MathRenderer.render` |
+| Previews over the text | They floated. The text now keeps room for them. | `EditingPreview`, `setRoom` |
+
+The Select All crash was never reproduced. The accessibility exception is the best
+explanation found, not a proven one. The other crash reports of 31 December are the
+end-of-file crash fixed in v1.54.
+
+### Worth knowing
+
+- Hide a ruler from accessibility with `setAccessibilityHidden(true)`, never
+  `setAccessibilityElement(false)`.
+- The preview's room is added in `shouldSetLineFragmentRect`. The delegate's
+  `paragraphSpacingAfterGlyphAt` didn't work out: the last line can also hold the hidden
+  start of the next paragraph.
+- Layout is contiguous now. With non-contiguous layout TextKit guesses where text it hasn't
+  reached is, and drawings and gutter numbers drift apart.
+- Place drawings with the line fragment and `location(forGlyphAt:)`.
+
+### Testing
+
+- Test on copies, never on someone's own documents.
+- Tests that copy or cut need a pasteboard of their own, or they replace the user's clipboard.
+- Test windows must not take focus. Early runs took a few of the user's keystrokes and
+  raised "document could not be opened" alerts. Later ones ran off screen, without
+  activating, one at a time and at low priority.
+- A mouse-down sent without a mouse-up waits for ever in AppKit's tracking loop, which looks
+  like a hang of the app.
+
+### Results
+
+With everything merged, on copies of a real project, in both editors:
+
+- Random use (487 steps of typing, clicking, undo, resizing, switching files): no crash, no
+  exception, no line out of place.
+- Select All, then cut, paste, type over, delete, indent and undo: no crash or exception.
+- Previews: 12 of 12 shown in each of three files (the one with drawings after the
+  `MathRenderer` fix); none covered a line of text.
+- Margins at three pane widths, four files: nothing past the edge. The only uneven lists
+  have labels wider than their indent, which LaTeX sets the same way.
+- The Debug build succeeds with no new warnings.
+
+### Left open
+
+- `\item$x$`, without a space, may sit about 4 pt left of the items around it.
+- `PackagePrompt` still uses `boundingRect`.
+- The preview of a drawing longer than the window is below its source, so out of sight while
+  its first lines are edited.

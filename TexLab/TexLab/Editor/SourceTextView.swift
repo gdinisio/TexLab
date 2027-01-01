@@ -84,6 +84,10 @@ final class SourceTextView: NSTextView {
     /// step with edits until the next one arrives.
     var editingPreviewLast: (anchor: NSRange, content: EditingPreviewContent)?
     var editingPreviewObservers: [NSObjectProtocol] = []
+    // External TexLab specialist
+    /// Where the text was last changed, which tells a formula being written from one the
+    /// insertion point only passes through.
+    var lastEditLocation: Int?
 
     // MARK: Package prompt
 
@@ -114,7 +118,10 @@ final class SourceTextView: NSTextView {
     static func makeScrollableEditor() -> (scrollView: NSScrollView, textView: SourceTextView) {
         let storage = NSTextStorage()
         let layoutManager = PresentationLayoutManager()
-        layoutManager.allowsNonContiguousLayout = true
+        // External TexLab specialist
+        // Laid out in order: otherwise the text system guesses where text it hasn't reached
+        // is, and lines, drawings and the gutter move apart when it finds out.
+        layoutManager.allowsNonContiguousLayout = false
         storage.addLayoutManager(layoutManager)
 
         let unbounded = CGFloat(Float.greatestFiniteMagnitude)
@@ -458,6 +465,8 @@ final class SourceTextView: NSTextView {
             guard let self else { return }
             self.isHighlightFlushScheduled = false
             self.flushHighlighting()
+            // External TexLab specialist
+            self.presentationLayoutManager?.flushPendingInvalidation()
         }
     }
 
@@ -552,7 +561,8 @@ final class SourceTextView: NSTextView {
                 let before = (paragraph.location > 0 ? style.paragraphSpacingBefore : 0)
                     + (presentationLayoutManager?.skipAbove(paragraph) ?? 0)
                 lineRect.origin.y += before
-                lineRect.size.height = max(lineRect.height - before - style.paragraphSpacing, 1)
+                // External TexLab specialist
+                lineRect.size.height = max(lineRect.height - before - style.paragraphSpacing - (presentationLayoutManager?.roomBelowParagraph(endingAt: NSMaxRange(paragraph)) ?? 0), 1)
             }
         }
         guard !lineRect.isNull, lineRect.height > 0 else { return nil }

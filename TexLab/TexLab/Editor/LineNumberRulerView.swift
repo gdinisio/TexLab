@@ -55,7 +55,12 @@ final class LineNumberRulerView: NSRulerView {
         reservedThicknessForMarkers = 0
         reservedThicknessForAccessoryView = 0
         updateThickness()
-        setAccessibilityElement(false)
+        // External TexLab specialist
+        // Hidden, rather than not an element: asked for its children, a scroll view puts its
+        // ruler in an array, and a ruler that isn't an element is nil there. That exception,
+        // thrown for every app that reads the window (VoiceOver, window managers, dictation),
+        // passes through SwiftUI and leaves it to crash later.
+        setAccessibilityHidden(true)
         clipsToBounds = true
         updateTrackingAreas()
 

@@ -241,11 +241,19 @@ extension SourceTextView {
         return NSRange(location: min(start, end), length: max(end - start, 0))
     }
 
+    // External TexLab specialist
+    /// Whether either end of `selection` is in `range` or beside it. What a selection only
+    /// passes over stays as it is, so Select All doesn't turn the document into its source
+    /// and dragging doesn't move the text under the pointer.
+    private func isTouched(_ range: NSRange, by selection: NSRange) -> Bool {
+        [selection.location, NSMaxRange(selection)].contains { $0 >= range.location && $0 <= NSMaxRange(range) }
+    }
+
     /// Visual elements the selection touches, which show their markup for editing.
     private func visualElementsTouchingSelection() -> Set<Int> {
         let selection = selectedRange()
         var touching: Set<Int> = []
-        for element in visualElements where selection.location <= NSMaxRange(element.range) && NSMaxRange(selection) >= element.range.location {
+        for element in visualElements where isTouched(element.range, by: selection) {
             touching.insert(element.range.location)
         }
         return touching
@@ -275,7 +283,8 @@ extension SourceTextView {
     private func mathRegionsTouchingSelection() -> Set<Int> {
         let selection = selectedRange()
         var touching: Set<Int> = []
-        for region in mathRegions where selection.location <= NSMaxRange(region.range) && NSMaxRange(selection) >= region.range.location {
+        // External TexLab specialist
+        for region in mathRegions where isTouched(region.range, by: selection) {
             touching.insert(region.range.location)
         }
         return touching
@@ -283,6 +292,7 @@ extension SourceTextView {
 
     /// Keeps regions and folds in step with an edit, while the text storage processes it.
     func presentationTextWillChange(editedRange: NSRange, changeInLength delta: Int) {
+        lastEditLocation = NSMaxRange(editedRange)
         presentationLayoutManager?.textWillChange(editedRange: editedRange, changeInLength: delta)
         editingPreviewTextWillChange(editedRange: editedRange, changeInLength: delta)
         packagePromptTextWillChange(editedRange: editedRange, changeInLength: delta)

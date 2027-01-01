@@ -88,13 +88,13 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   ⌘/ comments lines.
 - **Preview while editing** — while the insertion point is in a formula, a TikZ drawing,
   a table, a figure or table float, an `\includegraphics` or an `\input` of a figure,
-  its typeset version floats just below the source in a small panel of Liquid Glass, in
+  its typeset version shows below the source in a small panel of Liquid Glass, in
   both the Code and the Visual editor, so you see the source and what it makes together.
   It follows your changes: the last version that typeset stays, dimmed, with a spinner
   while TeX catches up, or a warning when the source can't be typeset as it is (an
-  unfinished `\frac{`, say). It moves above the source when there's no room below or the
-  completion list is there, scrolls with the text, lets clicks through, and can be turned
-  off in Settings ▸ Editor.
+  unfinished `\frac{`, say). The following lines move down to make room for it, so
+  it never covers the text; a formula in a line of text shows its preview once you change
+  it. It lets clicks through, and can be turned off in Settings ▸ Editor.
 - **Rendered math in the source** — formulas (`$…$`, `\(…\)`, `\[…\]`, `$$…$$` and
   math environments such as `equation` and `align`) are shown typeset right in the
   editor, with the document's own macros, until the insertion point enters them; then

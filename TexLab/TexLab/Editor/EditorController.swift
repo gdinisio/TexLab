@@ -12,8 +12,16 @@ import Foundation
 final class EditorController {
     private(set) weak var textView: SourceTextView?
 
+    // External TexLab specialist
+    /// Called once there is a text view to show things in.
+    var didAttach: (() -> Void)?
+
     func attach(_ textView: SourceTextView) {
         self.textView = textView
+        // Not in the middle of the view update that makes the text view.
+        DispatchQueue.main.async { [weak self] in
+            self?.didAttach?()
+        }
     }
 
     var isAvailable: Bool { textView != nil }

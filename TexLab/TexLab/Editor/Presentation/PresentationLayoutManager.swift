@@ -297,6 +297,10 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
     private(set) var replacements: [Replacement] = []
     /// Where each replacement was last drawn, by anchor location, in text view coordinates.
     private var drawnRects: [Int: NSRect] = [:]
+    // External TexLab specialist
+    /// What was replaced when the text was last laid out, kept in step with edits, which drop
+    /// the replacements they touch.
+    private var laidOutRanges: [NSRange] = []
     /// Ranges whose glyphs must be regenerated once the current edit has finished.
     private var pendingInvalidation: [NSRange] = []
 
@@ -329,22 +333,76 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         let signature: (Replacement) -> String = { "\($0.range.location):\($0.range.length):\($0.identity)" }
         let oldKeys = Set(replacements.map(signature))
         let newKeys = Set(sorted.map(signature))
-        guard oldKeys != newKeys else { return }
+        // External TexLab specialist
+        guard oldKeys != newKeys else {
+            flushPendingInvalidation()
+            return
+        }
 
         let changed = replacements.filter { !newKeys.contains(signature($0)) } + sorted.filter { !oldKeys.contains(signature($0)) }
         replacements = sorted
         drawnRects.removeAll()
-        let length = textStorage?.length ?? 0
-        for replacement in changed {
-            invalidate(clamped(replacement.range, to: length))
+        let pending = pendingInvalidation
+        pendingInvalidation.removeAll()
+        relayout(changed.map(\.range) + pending)
+    }
+
+    /// Lays out again the paragraphs the changes in `ranges` are in. TextKit keeps the line
+    /// breaks and positions of text beside what is invalidated, so invalidating only the
+    /// characters that changed leaves drawings where they were in the last layout: past the
+    /// edge, or over the text. A hidden line break joins its paragraph with the next one, so
+    /// paragraphs joined before or after the change are laid out together.
+    private func relayout(_ ranges: [NSRange]) {
+        guard !ranges.isEmpty, let string = textStorage?.mutableString, string.length > 0 else { return }
+        func isJoined(at lineBreak: Int) -> Bool {
+            replacement(containing: lineBreak) != nil || Self.index(of: lineBreak, in: laidOutRanges) { $0 } != nil
+        }
+        var merged: [NSRange] = []
+        for range in ranges.map({ clamped($0, to: string.length) }).sorted(by: { $0.location < $1.location }) {
+            if let last = merged.last, NSMaxRange(range) <= NSMaxRange(last), range.location >= last.location { continue }
+            var paragraphs = string.paragraphRange(for: range)
+            // The paragraph before ends where this one starts, and its last line with it.
+            var isNeighbour = false
+            while paragraphs.location > 0, !isNeighbour || isJoined(at: paragraphs.location - 1) {
+                isNeighbour = isNeighbour || !isJoined(at: paragraphs.location - 1)
+                paragraphs = NSUnionRange(paragraphs, string.paragraphRange(for: NSRange(location: paragraphs.location - 1, length: 0)))
+            }
+            isNeighbour = false
+            while NSMaxRange(paragraphs) < string.length, !isNeighbour || isJoined(at: NSMaxRange(paragraphs) - 1) {
+                isNeighbour = isNeighbour || !isJoined(at: NSMaxRange(paragraphs) - 1)
+                paragraphs = NSUnionRange(paragraphs, string.paragraphRange(for: NSRange(location: NSMaxRange(paragraphs), length: 0)))
+            }
+            if let last = merged.last, NSMaxRange(last) >= paragraphs.location {
+                merged[merged.count - 1] = NSUnionRange(last, paragraphs)
+            } else {
+                merged.append(paragraphs)
+            }
+        }
+        for range in merged {
+            invalidate(range)
+        }
+        laidOutRanges = replacements.map(\.range)
+    }
+
+    /// Text that was edited or restyled: a hidden line break can join it with a paragraph the
+    /// text system doesn't know to lay out again.
+    override func processEditing(for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions, range newCharRange: NSRange, changeInLength delta: Int, invalidatedRange invalidatedCharRange: NSRange) {
+        super.processEditing(for: textStorage, edited: editMask, range: newCharRange, changeInLength: delta, invalidatedRange: invalidatedCharRange)
+        if !replacements.isEmpty {
+            pendingInvalidation.append(NSUnionRange(newCharRange, invalidatedCharRange))
         }
     }
 
     /// Keeps replacements in step with an edit, while the text storage processes it.
     /// Replacements the edit touches are dropped and relaid out once the edit is done.
     func textWillChange(editedRange: NSRange, changeInLength delta: Int) {
-        guard !replacements.isEmpty else { return }
         let oldEnd = NSMaxRange(editedRange) - delta
+        if let current = room {
+            room = (current.paragraph.adjusted(editedRange: editedRange, changeInLength: delta), current.height)
+        }
+        laidOutRanges = laidOutRanges.map { $0.adjusted(editedRange: editedRange, changeInLength: delta) }
+        pendingInvalidation = pendingInvalidation.map { $0.adjusted(editedRange: editedRange, changeInLength: delta) }
+        guard !replacements.isEmpty else { return }
         var kept: [Replacement] = []
         for replacement in replacements {
             if NSMaxRange(replacement.range) <= editedRange.location {
@@ -364,12 +422,10 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
     /// Relays out replacements dropped by an edit. Call after the edit has been processed.
     func flushPendingInvalidation() {
         guard !pendingInvalidation.isEmpty else { return }
-        let length = textStorage?.length ?? 0
         let ranges = pendingInvalidation
         pendingInvalidation.removeAll()
-        for range in ranges {
-            invalidate(clamped(range, to: length))
-        }
+        // External TexLab specialist
+        relayout(ranges)
     }
 
     private func invalidate(_ range: NSRange) {
@@ -386,17 +442,23 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
 
     /// The replacement covering `location`, if any.
     func replacement(containing location: Int) -> Replacement? {
+        // External TexLab specialist
+        Self.index(of: location, in: replacements, range: \.range).map { replacements[$0] }
+    }
+
+    /// The one of `items`, sorted and not overlapping, whose range has `location`.
+    private static func index<Item>(of location: Int, in items: [Item], range: (Item) -> NSRange) -> Int? {
         var low = 0
-        var high = replacements.count - 1
+        var high = items.count - 1
         while low <= high {
             let middle = (low + high) / 2
-            let range = replacements[middle].range
+            let range = range(items[middle])
             if location < range.location {
                 high = middle - 1
             } else if location >= NSMaxRange(range) {
                 low = middle + 1
             } else {
-                return replacements[middle]
+                return middle
             }
         }
         return nil
@@ -426,6 +488,44 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         return location != replacement.range.location
     }
 
+    // External TexLab specialist
+    // MARK: - Room for the editing preview
+
+    /// Room kept below a paragraph, where the editing preview goes without covering text.
+    private(set) var room: (paragraph: NSRange, height: CGFloat)?
+
+    /// Keeps `height` free below the paragraph `range` ends in, or nowhere when nil.
+    /// Returns whether anything moved.
+    @discardableResult
+    func setRoom(_ height: CGFloat, below range: NSRange?) -> Bool {
+        guard let string = textStorage?.mutableString, string.length > 0 else {
+            room = nil
+            return false
+        }
+        var new: (paragraph: NSRange, height: CGFloat)?
+        if let range, height > 0 {
+            let end = min(NSMaxRange(range), string.length)
+            var paragraph = string.paragraphRange(for: NSRange(location: end, length: 0))
+            // A line whose break is hidden goes on into the next.
+            while NSMaxRange(paragraph) < string.length, replacement(containing: NSMaxRange(paragraph) - 1) != nil {
+                paragraph = NSUnionRange(paragraph, string.paragraphRange(for: NSRange(location: NSMaxRange(paragraph), length: 0)))
+            }
+            new = (paragraph, height)
+        }
+        if let new, let room, NSEqualRanges(new.paragraph, room.paragraph), new.height == room.height { return false }
+        let old = room
+        guard old != nil || new != nil else { return false }
+        room = new
+        relayout([old?.paragraph, new?.paragraph].compactMap { $0 })
+        return true
+    }
+
+    /// The room kept below the paragraph that ends at `end`.
+    func roomBelowParagraph(endingAt end: Int) -> CGFloat {
+        guard let room, NSMaxRange(room.paragraph) == end else { return 0 }
+        return room.height
+    }
+
     // MARK: - Glyph generation
 
     func layoutManager(
@@ -444,7 +544,8 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
             if modified == nil {
                 modified = Array(UnsafeBufferPointer(start: props, count: glyphRange.length))
             }
-            if character == replacement.range.location && !replacement.isHidden {
+            // External TexLab specialist
+            if character == replacement.range.location && (!replacement.isHidden || startsParagraph(character)) {
                 modified?[index] = .controlCharacter
             } else if !props[index].contains(.controlCharacter) {
                 // Line breaks stay control characters so they can be given zero advancement.
@@ -456,6 +557,15 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
             layoutManager.setGlyphs(glyphs, properties: buffer.baseAddress!, characterIndexes: charIndexes, font: aFont, forGlyphRange: glyphRange)
         }
         return glyphRange.length
+    }
+
+    // External TexLab specialist
+    /// Whether a line break that shows comes just before `location`. TextKit sets null glyphs
+    /// there at the end of the line before, and the line they start then takes the indent of
+    /// a continuation line; a control glyph of no width keeps them with their own line.
+    private func startsParagraph(_ location: Int) -> Bool {
+        guard location > 0 else { return true }
+        return textStorage?.mutableString.character(at: location - 1) == Char.newline && replacement(containing: location - 1) == nil
     }
 
     func layoutManager(
@@ -493,10 +603,17 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
-        guard !replacements.isEmpty else { return false }
+        // External TexLab specialist
+        guard !replacements.isEmpty || room != nil else { return false }
         let characters = characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        // Like space after a paragraph, the editing preview's room is part of the last line.
+        // (That line can also hold the start of the next paragraph, when it is hidden.)
+        let room = self.room.flatMap { NSLocationInRange(NSMaxRange($0.paragraph) - 1, characters) ? $0.height : nil } ?? 0
         let anchored = replacements(anchoredIn: characters).filter { !$0.isHidden }
-        guard !anchored.isEmpty else { return false }
+        guard !anchored.isEmpty else {
+            lineFragmentRect.pointee.size.height += room
+            return room > 0
+        }
 
         // Space after the paragraph is part of its last line, and stays below the drawing.
         var spacing: CGFloat = 0
@@ -518,7 +635,8 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         }
         if above > 0, isEmptySpace(from: characters.location, to: NSMaxRange(characters)) {
             let height = max(above, 1) + spacing
-            lineFragmentRect.pointee.size.height = height
+            // External TexLab specialist
+            lineFragmentRect.pointee.size.height = height + room
             lineFragmentUsedRect.pointee.size.height = height
             baselineOffset.pointee = min(baselineOffset.pointee, above)
             return true
@@ -532,8 +650,12 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         ascent += above
         descent += below
         let height = ascent + descent + spacing
-        guard height > lineFragmentRect.pointee.height + 0.5 else { return false }
-        lineFragmentRect.pointee.size.height = height
+        // External TexLab specialist
+        guard height > lineFragmentRect.pointee.height + 0.5 else {
+            lineFragmentRect.pointee.size.height += room
+            return room > 0
+        }
+        lineFragmentRect.pointee.size.height = height + room
         lineFragmentUsedRect.pointee.size.height = max(lineFragmentUsedRect.pointee.height, height)
         baselineOffset.pointee = ascent
         return true
@@ -593,7 +715,9 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
             let firstStyle = storage.attribute(.paragraphStyle, at: block.range.location, effectiveRange: nil) as? NSParagraphStyle
             let lastStyle = storage.attribute(.paragraphStyle, at: lastCharacter, effectiveRange: nil) as? NSParagraphStyle
             let top = pixelAligned(origin.y + first.minY + (block.range.location > 0 ? firstStyle?.paragraphSpacingBefore ?? 0 : 0) + 3)
-            let bottom = pixelAligned(origin.y + last.maxY - (lastStyle?.paragraphSpacing ?? 0) + 1)
+            // External TexLab specialist
+            let lastParagraph = storage.mutableString.paragraphRange(for: NSRange(location: lastCharacter, length: 0))
+            let bottom = pixelAligned(origin.y + last.maxY - (lastStyle?.paragraphSpacing ?? 0) - roomBelowParagraph(endingAt: NSMaxRange(lastParagraph)) + 1)
             guard bottom > top else { continue }
             let width: CGFloat = block.style == .proof ? 2 : 3
             let x = pixelAligned(origin.x + textContainer.lineFragmentPadding + CGFloat(block.depth) * SyntaxTheme.blockIndent)
@@ -611,9 +735,13 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         for replacement in replacements(anchoredIn: characters) where !replacement.isHidden {
             let glyph = glyphIndexForCharacter(at: replacement.range.location)
             let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-            let box = boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
-            let baseline = fragment.minY + location(forGlyphAt: glyph).y
-            var x = box.minX
+            // External TexLab specialist
+            // The glyph's own position: its bounding box can be given at the far edge of the
+            // line when the line before breaks inside the source a formula hides.
+            let position = location(forGlyphAt: glyph)
+            let baseline = fragment.minY + position.y
+            let leadingEdge = fragment.minX + position.x
+            var x = leadingEdge
             if replacement.fillsLine {
                 // Centre in the visible text width, like display math in the PDF.
                 let padding = textContainer.lineFragmentPadding
@@ -626,7 +754,8 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                 let style = textStorage?.attribute(.paragraphStyle, at: replacement.range.location, effectiveRange: nil) as? NSParagraphStyle
                 let leading = style?.firstLineHeadIndent ?? 0
                 usable -= leading + max(-(style?.tailIndent ?? 0), 0)
-                x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, box.minX)
+                // External TexLab specialist
+                x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, leadingEdge)
             }
             // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
             // the baseline of the text around them.

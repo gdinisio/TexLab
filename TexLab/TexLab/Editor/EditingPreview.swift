@@ -35,10 +35,11 @@ struct EditingPreviewContent {
     var status: Status = .current
 }
 
-/// A small panel of Liquid Glass floating beside the source being edited, with its typeset
-/// version, so the source and what it makes are both in view. It follows each change, and
-/// shows the last version that typeset, dimmed, while TeX catches up. Clicks pass through
-/// it to the text.
+// External TexLab specialist
+/// A small panel of Liquid Glass below the source being edited, with its typeset version, so
+/// the source and what it makes are both in view. The text makes room for it, so it never
+/// covers any. It follows each change, and shows the last version that typeset, dimmed,
+/// while TeX catches up. Clicks pass through it to the text.
 final class EditingPreviewView: NSView {
     static let padding: CGFloat = 10
     /// Room for the progress or problem indicator beside the artwork.
@@ -149,10 +150,11 @@ private final class ArtworkView: NSView {
 
 // MARK: - The editor
 
+// External TexLab specialist
 /// The editing preview in the editor: while the insertion point is in a formula, a TikZ
 /// drawing, a table, an `\includegraphics` or an `\input` of a figure, its typeset version
-/// floats just below the source (or above, when there's no room below or the completion
-/// list is there), in both the Code and the Visual editor.
+/// shows below the source, in room the following lines make by moving down, in both the Code
+/// and the Visual editor. A formula in a line of text shows its own once it's being changed.
 extension SourceTextView {
     /// Shows, updates, moves or hides the preview for what the insertion point is in.
     func updateEditingPreview() {
@@ -175,8 +177,11 @@ extension SourceTextView {
             editingPreview = preview
         }
         let wasHidden = preview.isHidden
+        // External TexLab specialist
+        let size = EditingPreviewView.size(for: current.content)
         preview.show(current.content)
-        preview.setFrameSize(EditingPreviewView.size(for: current.content))
+        preview.setFrameSize(size)
+        makeRoomForEditingPreview(size.height + 2 * Self.editingPreviewGap, below: current.anchor)
         positionEditingPreview(around: current.anchor)
         if wasHidden {
             preview.alphaValue = 0
@@ -191,6 +196,33 @@ extension SourceTextView {
     func hideEditingPreview() {
         editingPreviewLast = nil
         editingPreview?.isHidden = true
+        // External TexLab specialist
+        makeRoomForEditingPreview(0, below: nil)
+    }
+
+    /// The space above and below the preview.
+    private static let editingPreviewGap: CGFloat = 6
+
+    /// Makes room for the preview below `anchor`, or takes it away. What the insertion point
+    /// is in stays where it is on screen when room above it comes or goes.
+    private func makeRoomForEditingPreview(_ height: CGFloat, below anchor: NSRange?) {
+        guard let manager = presentationLayoutManager, let storage = textStorage, storage.editedMask.isEmpty,
+              height > 0 || manager.room != nil else { return }
+        let caret = min(selectedRange().location, storage.length)
+        func caretY() -> CGFloat? {
+            guard caret < storage.length else { return nil }
+            return manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: caret), effectiveRange: nil).minY
+        }
+        let isBelow = manager.room.map { caret >= NSMaxRange($0.paragraph) } ?? false
+        let before = isBelow ? caretY() : nil
+        guard manager.setRoom(height, below: anchor) else { return }
+        needsDisplay = true
+        lineNumberRuler?.needsDisplay = true
+        guard let before, let after = caretY(), abs(after - before) > 0.5, let scrollView = enclosingScrollView else { return }
+        let clip = scrollView.contentView
+        let target = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: after - before))
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: target.origin.y))
+        scrollView.reflectScrolledClipView(clip)
     }
 
     /// Moves the preview after scrolling or resizing, keeping what it shows.
@@ -237,12 +269,18 @@ extension SourceTextView {
         let selection = selectedRange()
         let length = storage.length
         func touches(_ range: NSRange) -> Bool {
-            NSMaxRange(range) <= length && selection.location <= NSMaxRange(range) && NSMaxRange(selection) >= range.location
+            // External TexLab specialist
+            NSMaxRange(range) <= length && selection.location >= range.location && NSMaxRange(selection) <= NSMaxRange(range)
+        }
+        /// A formula in a line of text is shown while it's being changed; the lines below
+        /// don't move each time the insertion point passes one.
+        func isBeingChanged(_ range: NSRange) -> Bool {
+            lastEditLocation.map { $0 >= range.location && $0 <= NSMaxRange(range) } ?? false
         }
 
         // A formula, drawing or table. A one- or two-letter formula such as $n$ needs no
         // preview.
-        if let region = mathRegions.first(where: { touches($0.range) && ($0.isBlock || $0.isDisplay || $0.snippet.count > 2) }),
+        if let region = mathRegions.first(where: { touches($0.range) && ($0.isBlock || $0.isDisplay || ($0.snippet.count > 2 && isBeingChanged($0.range))) }),
            !folds.contains(where: { NSIntersectionRange($0.range, region.range).length > 0 }) {
             if let math = renderedMath[region.key] {
                 return (region.range, editingPreviewContent(for: math, isBlock: region.isBlock))
@@ -307,39 +345,23 @@ extension SourceTextView {
 
     // MARK: - Where
 
-    /// Below the source, or above it when there's no room below or the completion list is
-    /// there; when the source is taller than the window, at the edge away from the
-    /// insertion point.
+    // External TexLab specialist
+    /// In the room below the paragraph the source ends in.
     private func positionEditingPreview(around anchor: NSRange) {
-        guard let preview = editingPreview, let layoutManager, let textContainer, let storage = textStorage else { return }
-        let location = min(anchor.location, storage.length)
-        let range = NSRange(location: location, length: min(anchor.length, storage.length - location))
-        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        var source = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
-        source.origin.x += textContainerOrigin.x
-        source.origin.y += textContainerOrigin.y
-
-        let size = preview.frame.size
+        guard let preview = editingPreview, let manager = presentationLayoutManager, let storage = textStorage,
+              storage.length > 0, let room = manager.room else { return }
+        let location = min(anchor.location, storage.length - 1)
+        let glyph = manager.glyphIndexForCharacter(at: location)
+        let sourceX = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minX + manager.location(forGlyphAt: glyph).x
+        let last = min(max(NSMaxRange(room.paragraph) - 1, 0), storage.length - 1)
+        let line = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: last), effectiveRange: nil)
+        // The last line of a text that doesn't end with a line break has no room below it,
+        // nor any text to cover.
+        let hasRoom = storage.mutableString.character(at: last) == Char.newline
+        let y = line.maxY - (hasRoom ? room.height : 0) + Self.editingPreviewGap + textContainerOrigin.y
         let visible = visibleRect
-        let gap: CGFloat = 6
         let margin: CGFloat = 8
-        let below = source.maxY + gap
-        let above = source.minY - gap - size.height
-        let fitsBelow = below + size.height <= visible.maxY - margin
-        let fitsAbove = above >= visible.minY + margin
-        var y: CGFloat
-        if completionPopup.isVisible && fitsAbove {
-            y = above
-        } else if fitsBelow {
-            y = below
-        } else if fitsAbove {
-            y = above
-        } else {
-            let caret = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: NSRange(location: min(selectedRange().location, storage.length), length: 0), actualCharacterRange: nil), in: textContainer)
-            let caretY = caret.midY + textContainerOrigin.y
-            y = caretY > visible.midY ? visible.minY + margin : visible.maxY - margin - size.height
-        }
-        let x = min(max(source.minX, visible.minX + margin), max(visible.maxX - size.width - margin, visible.minX + margin))
+        let x = min(max(sourceX + textContainerOrigin.x, visible.minX + margin), max(visible.maxX - preview.frame.width - margin, visible.minX + margin))
         preview.setFrameOrigin(NSPoint(x: x.rounded(), y: y.rounded()))
     }
 

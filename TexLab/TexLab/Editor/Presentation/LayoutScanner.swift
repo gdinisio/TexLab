@@ -675,18 +675,49 @@ nonisolated enum LayoutScanner {
 
     // MARK: - Paragraphs
 
-    /// Whether the text shown at `location`, the start of a line, starts with an `\item`:
-    /// the line's own, or the next one's when the line is a hidden `\begin` or `\end`.
-    static func startsWithItem(at location: Int, in string: NSString) -> Bool {
-        var start = location
-        for _ in 0..<8 where start < string.length {
-            let line = string.lineRange(for: NSRange(location: start, length: 0))
-            let text = string.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.hasPrefix("\\item"), !text.hasPrefix("\\itemsep") { return true }
-            guard text.hasPrefix("\\begin{") || text.hasPrefix("\\end{") else { return false }
-            start = NSMaxRange(line)
+    // External TexLab specialist
+    private static let itemPattern = try! NSRegularExpression(pattern: #"\G[ \t]*\\item(?![A-Za-z@])"#)
+    private static let markerPattern = try! NSRegularExpression(pattern: #"\G[ \t]*\\(begin|end)\s*\{([^{}\n]+)\}"#)
+
+    /// Whether `line` starts with an `\item`.
+    static func startsWithItem(_ line: NSRange, in string: NSString) -> Bool {
+        itemPattern.firstMatch(in: string as String, range: line) != nil
+    }
+
+    /// Whether `line` holds only markup that the Visual editor hides with its line break, as
+    /// `VisualScanner` and `elements` do, so that the next line shows in its place: a `\begin`
+    /// or `\end`, or commands such as `\centering`.
+    static func isHiddenLine(_ line: NSRange, in string: NSString, catalog: VisualCatalog) -> Bool {
+        guard NSMaxRange(line) < string.length else { return false }
+        guard let match = markerPattern.firstMatch(in: string as String, range: line) else {
+            var index = line.location
+            while index < NSMaxRange(line), Char.isWhitespace(string.character(at: index)) { index += 1 }
+            guard index < NSMaxRange(line), string.character(at: index) == Char.backslash else { return false }
+            for token in tokens(in: string, range: line, excluding: Exclusions([])) {
+                guard token.core.location == index, token.effect == .none else { return false }
+                index = NSMaxRange(token.range)
+            }
+            return isBlank(from: index, to: NSMaxRange(line), in: string)
         }
-        return false
+        let isBegin = match.range(at: 1).length == 5
+        let name = string.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespaces)
+        let base = name.hasSuffix("*") ? String(name.dropLast()) : name
+        var end = NSMaxRange(match.range)
+        if catalog.list(for: name) != nil {
+            if isBegin, let (_, stop) = read("o", from: end, in: string, end: NSMaxRange(line)) { end = stop }
+        } else if let theorem = catalog.theorem(for: name) {
+            // A theorem's \begin shows as its heading, and the \end of a proof as its mark.
+            guard !isBegin, theorem.style != .proof else { return false }
+        } else if VisualScanner.plainEnvironments.contains(base) {
+            // Hidden, whatever its name.
+        } else if base == "abstract" {
+            guard !isBegin else { return false }
+        } else if let signature = catalog.plain[name] {
+            if isBegin, let (_, stop) = read(signature, from: end, in: string, end: NSMaxRange(line)) { end = stop }
+        } else {
+            return false
+        }
+        return isBlank(from: end, to: NSMaxRange(line), in: string)
     }
 
     private static func sourceRanges(in string: NSString) -> [NSRange] {
