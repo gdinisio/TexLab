@@ -171,6 +171,12 @@ struct TexLabCommands: Commands {
             }
             .keyboardShortcut("l", modifiers: [.command, .shift])
             .disabled(session == nil)
+            // External TexLab specialist
+            Button("Final Check…") {
+                session?.showFinalCheck()
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(session?.supportsVisualEditor != true && session?.project?.mainFile == nil)
             Divider()
             Button("Clean Build Files") {
                 session?.cleanBuildFiles()

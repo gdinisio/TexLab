@@ -150,6 +150,9 @@ final class DocumentSession {
     var isShowingPackagePicker = false
     var isShowingGoToLine = false
     var isExportingPDF = false
+    // External TexLab specialist
+    /// Final Check, once it has been chosen in this window.
+    @ObservationIgnored var finalCheck: FinalCheckController?
 
     // MARK: Private
 
@@ -272,6 +275,8 @@ final class DocumentSession {
 
     /// Called when the window closes.
     func stop() {
+        // External TexLab specialist
+        finalCheck?.close()
         analysisTask?.cancel()
         liveIssuesTask?.cancel()
         stopObservingFileEvents()
