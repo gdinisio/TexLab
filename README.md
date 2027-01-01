@@ -86,6 +86,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   (Option-Return inserts a plain line break); brackets and `$` pair automatically, and
   typing an opening bracket with a selection wraps it; Tab and Shift-Tab indent lines;
   ⌘/ comments lines.
+- **Preview of references** — rest the pointer on a `\ref`, `\cref` or `\cite` to see the
+  equation, figure, theorem or source it points to; click it to go there.
 - **Preview while editing** — while the insertion point is in a formula, a TikZ drawing,
   a table, a figure or table float, an `\includegraphics` or an `\input` of a figure,
   its typeset version shows below the source, flat on the page, in

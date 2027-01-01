@@ -463,6 +463,8 @@ extension SourceTextView {
         } else {
             NSCursor.iBeam.set()
         }
+        // External TexLab specialist
+        referenceHover.pointerMoved()
     }
 
     // MARK: - Folding

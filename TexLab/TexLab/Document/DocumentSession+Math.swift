@@ -11,7 +11,8 @@ import Foundation
 /// can show them rendered.
 extension DocumentSession {
     /// Whether the TeX distribution at each bin directory has the `preview` package.
-    private static var previewPackageAvailability: [String: Bool] = [:]
+    // External TexLab specialist
+    static var previewPackageAvailability: [String: Bool] = [:]
 
     /// The most formulas typeset in one run, so the first images appear quickly in a
     /// long document; the rest follow in later runs.
@@ -194,7 +195,8 @@ extension DocumentSession {
 
     /// The preamble the formulas are typeset with: the document's own, or the root file's
     /// when a `% !TEX root` comment names one.
-    private func mathPreambleAndEngine() -> (preamble: String?, engine: TypesettingEngine) {
+    // External TexLab specialist
+    func mathPreambleAndEngine() -> (preamble: String?, engine: TypesettingEngine) {
         let magic = MagicComments(text: text)
         var engine = magic.program ?? defaultEngine
         if let preamble = Self.preamble(of: text) {
@@ -272,7 +274,8 @@ extension DocumentSession {
     // MARK: - Figures
 
     /// The folder TeX resolves relative paths against: the root file's, or the document's.
-    private var mathSourceDirectory: URL? {
+    // External TexLab specialist
+    var mathSourceDirectory: URL? {
         if let root = MagicComments(text: text).root, let directory = documentDirectory {
             return directory.appending(path: root).standardizedFileURL.deletingLastPathComponent()
         }

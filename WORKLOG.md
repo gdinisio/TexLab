@@ -2,6 +2,30 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## 2027-01-01 — Previews of references (v1.57)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- `ReferenceHover` follows the pointer and shows the popover, `ReferencePreviewer` gathers
+  what it shows, `ReferencePreview` reads it from the source and `ReferencePreviewView` draws it.
+- What is under the pointer is found from the layout, not from where drawings were last
+  drawn: the layout manager only knows those drawn since the last change.
+- The popover closes itself by looking where the pointer is, since leaving the window or the
+  popover doesn't always send an event.
+
+### Found and fixed
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| A click on a label misses after an edit | Labels were looked up by where they were last drawn, which each edit cleared, and only what changed is drawn again. They are now found from the layout. | `PresentationLayoutManager.replacement(at:)` |
+
+### Left open
+
+- Equation and theorem numbers aren't in the preview, and labels made by a document's own
+  commands count as missing.
+
 ## 2027-01-01 — Figures, flat artwork, the document's commands, the sidebar (v1.56)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*

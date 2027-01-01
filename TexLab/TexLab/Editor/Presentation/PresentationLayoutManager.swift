@@ -316,8 +316,6 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
     var labelFont = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     /// Sorted by location, never overlapping.
     private(set) var replacements: [Replacement] = []
-    /// Where each replacement was last drawn, by anchor location, in text view coordinates.
-    private var drawnRects: [Int: NSRect] = [:]
     // External TexLab specialist
     /// What was replaced when the text was last laid out, kept in step with edits, which drop
     /// the replacements they touch.
@@ -362,7 +360,6 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
 
         let changed = replacements.filter { !newKeys.contains(signature($0)) } + sorted.filter { !oldKeys.contains(signature($0)) }
         replacements = sorted
-        drawnRects.removeAll()
         let pending = pendingInvalidation
         pendingInvalidation.removeAll()
         relayout(changed.map(\.range) + pending)
@@ -437,7 +434,6 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
             }
         }
         replacements = kept
-        drawnRects.removeAll()
     }
 
     /// Relays out replacements dropped by an edit. Call after the edit has been processed.
@@ -492,8 +488,17 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
 
     /// The replacement drawn at `point` (text view coordinates).
     func replacement(at point: NSPoint) -> Replacement? {
-        guard let entry = drawnRects.first(where: { $0.value.contains(point) }) else { return nil }
-        return replacement(containing: entry.key)
+        // External TexLab specialist
+        // Found from the layout, not from what was drawn last: after an edit only what changed
+        // is drawn again, and the rest still has to answer a click.
+        guard !replacements.isEmpty, numberOfGlyphs > 0, let textContainer = textContainers.first, let textView = textContainer.textView else { return nil }
+        let origin = textView.textContainerOrigin
+        let glyph = glyphIndex(for: NSPoint(x: point.x - origin.x, y: point.y - origin.y), in: textContainer)
+        var line = NSRange()
+        _ = lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
+        return replacements(anchoredIn: characterRange(forGlyphRange: line, actualGlyphRange: nil)).first {
+            !$0.isHidden && drawingRect(of: $0, in: textContainer, at: origin).contains(point)
+        }
     }
 
     /// Whether all of `line` (including its line break) is hidden markup, such as a
@@ -754,40 +759,45 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         let font = labelFont
 
         for replacement in replacements(anchoredIn: characters) where !replacement.isHidden {
-            let glyph = glyphIndexForCharacter(at: replacement.range.location)
-            let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             // External TexLab specialist
-            // The glyph's own position: its bounding box can be given at the far edge of the
-            // line when the line before breaks inside the source a formula hides.
-            let position = location(forGlyphAt: glyph)
-            let baseline = fragment.minY + position.y
-            let leadingEdge = fragment.minX + position.x
-            var x = leadingEdge
-            if replacement.fillsLine {
-                // Centre in the visible text width, like display math in the PDF.
-                let padding = textContainer.lineFragmentPadding
-                var usable = textContainer.size.width
-                if let textView = textContainer.textView {
-                    usable = min(usable, textView.visibleRect.width - 2 * textView.textContainerInset.width)
-                }
-                usable -= 2 * padding
-                // Within the paragraph's indents, in a block or a list.
-                let style = textStorage?.attribute(.paragraphStyle, at: replacement.range.location, effectiveRange: nil) as? NSParagraphStyle
-                let leading = style?.firstLineHeadIndent ?? 0
-                usable -= leading + max(-(style?.tailIndent ?? 0), 0)
-                // External TexLab specialist
-                x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, leadingEdge)
-            }
-            // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
-            // the baseline of the text around them.
-            let rect = NSRect(
-                x: pixelAligned(origin.x + x),
-                y: pixelAligned(origin.y + baseline) - (replacement.size.height - replacement.descent),
-                width: replacement.size.width,
-                height: replacement.size.height
-            )
-            replacement.draw(in: rect, font: font)
-            drawnRects[replacement.range.location] = rect
+            replacement.draw(in: drawingRect(of: replacement, in: textContainer, at: origin), font: font)
         }
+    }
+
+    // External TexLab specialist
+    /// Where `replacement` is drawn, with the text container at `origin`.
+    private func drawingRect(of replacement: Replacement, in textContainer: NSTextContainer, at origin: NSPoint) -> NSRect {
+        let glyph = glyphIndexForCharacter(at: replacement.range.location)
+        let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        // External TexLab specialist
+        // The glyph's own position: its bounding box can be given at the far edge of the
+        // line when the line before breaks inside the source a formula hides.
+        let position = location(forGlyphAt: glyph)
+        let baseline = fragment.minY + position.y
+        let leadingEdge = fragment.minX + position.x
+        var x = leadingEdge
+        if replacement.fillsLine {
+            // Centre in the visible text width, like display math in the PDF.
+            let padding = textContainer.lineFragmentPadding
+            var usable = textContainer.size.width
+            if let textView = textContainer.textView {
+                usable = min(usable, textView.visibleRect.width - 2 * textView.textContainerInset.width)
+            }
+            usable -= 2 * padding
+            // Within the paragraph's indents, in a block or a list.
+            let style = textStorage?.attribute(.paragraphStyle, at: replacement.range.location, effectiveRange: nil) as? NSParagraphStyle
+            let leading = style?.firstLineHeadIndent ?? 0
+            usable -= leading + max(-(style?.tailIndent ?? 0), 0)
+            // External TexLab specialist
+            x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, leadingEdge)
+        }
+        // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
+        // the baseline of the text around them.
+        return NSRect(
+            x: pixelAligned(origin.x + x),
+            y: pixelAligned(origin.y + baseline) - (replacement.size.height - replacement.descent),
+            width: replacement.size.width,
+            height: replacement.size.height
+        )
     }
 }

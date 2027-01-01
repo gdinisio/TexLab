@@ -105,7 +105,8 @@ extension BibliographyFile {
     /// Reads `text` as BibTeX: `@type{key, field = value, …}` or with parentheses, values in
     /// braces, quotes or bare, joined with `#`. Text between entries is a comment, as BibTeX
     /// has it.
-    static func parse(_ text: String) -> BibliographyFile {
+    // External TexLab specialist
+    nonisolated static func parse(_ text: String) -> BibliographyFile {
         var parser = BibliographyParser(string: text as NSString)
         return parser.parse()
     }

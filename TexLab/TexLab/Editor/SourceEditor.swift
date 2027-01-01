@@ -43,6 +43,8 @@ struct SourceEditor: NSViewRepresentable {
         textView.openPicture = { [weak session] image, title, url in
             session?.showPicture(image, title: title, url: url)
         }
+        // External TexLab specialist
+        textView.referenceHover.previewer = session.referencePreviewer
         textView.preambleStateDidChange = { [weak session] state in
             session?.preambleState = state
         }

@@ -3,6 +3,20 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.57 — See where it points
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Rest the pointer on a reference to see what it points to**, in both editors: the
+  equation, figure, table, theorem, section or listing itself, typeset, or the title, authors
+  and year of a citation. Several keys show one after another. Click it to go there.
+- It says so when a label or citation doesn't exist, or a label is defined more than once.
+- It never takes the keyboard, and goes with the first key, click or scroll. Settings ▸ Editor
+  turns it off.
+- **Clicks on labels always land.** After an edit, a click on a label, formula or folded
+  section elsewhere on the page could do nothing until that part was drawn again.
+
 ## v1.56 — Part of the page
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

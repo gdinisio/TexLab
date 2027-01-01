@@ -40,6 +40,10 @@ final class SourceTextView: NSTextView {
     /// What the last click was on, for a double click: the first click of it shows the source.
     var clickedPicture: (point: NSPoint, image: NSImage, title: String, url: URL?)?
 
+    // External TexLab specialist
+    /// Shows what a reference points to when the pointer rests on it.
+    private(set) lazy var referenceHover = ReferenceHover(textView: self)
+
     private var currentLineRect: NSRect?
     private var pointerTrackingArea: NSTrackingArea?
     /// Whether the selection is being moved by a key or the mouse, which pass over what is

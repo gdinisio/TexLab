@@ -75,6 +75,8 @@ nonisolated enum SettingsKey {
     static let rendersMathInEditor = "rendersMathInEditor"
     static let showsImagesInline = "showsImagesInline"
     static let previewsWhileEditing = "previewsWhileEditing"
+    // External TexLab specialist
+    static let previewsReferences = "previewsReferences"
     static let offersMissingPackages = "offersMissingPackages"
     static let collapsesPreambleInVisual = "collapsesPreambleInVisual"
     static let foldsFloatsOnOpen = "foldsFloatsOnOpen"
@@ -120,6 +122,8 @@ nonisolated enum AppSettings {
     static let rendersMathInEditor = true
     static let showsImagesInline = true
     static let previewsWhileEditing = true
+    // External TexLab specialist
+    static let previewsReferences = true
     static let offersMissingPackages = true
     static let collapsesPreambleInVisual = true
     static let foldsFloatsOnOpen = false
@@ -163,6 +167,8 @@ nonisolated enum AppSettings {
             SettingsKey.rendersMathInEditor: rendersMathInEditor,
             SettingsKey.showsImagesInline: showsImagesInline,
             SettingsKey.previewsWhileEditing: previewsWhileEditing,
+            // External TexLab specialist
+            SettingsKey.previewsReferences: previewsReferences,
             SettingsKey.offersMissingPackages: offersMissingPackages,
             SettingsKey.collapsesPreambleInVisual: collapsesPreambleInVisual,
             SettingsKey.foldsFloatsOnOpen: foldsFloatsOnOpen,

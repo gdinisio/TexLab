@@ -173,6 +173,9 @@ final class DocumentSession {
     @ObservationIgnored var failedMathKeys: Set<String> = []
     /// The preamble and engine the cached formulas were typeset with.
     @ObservationIgnored var mathCacheSignature = ""
+    // External TexLab specialist
+    /// What references point to, for when the pointer rests on one.
+    @ObservationIgnored private(set) lazy var referencePreviewer = ReferencePreviewer(session: self)
     @ObservationIgnored var mathRenderTask: Task<Void, Never>?
     /// Packages the shown file uses without loading, from the latest check.
     @ObservationIgnored var missingPackages: [MissingPackage] = []
