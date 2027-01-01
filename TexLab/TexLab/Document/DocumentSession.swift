@@ -45,6 +45,9 @@ final class DocumentSession {
     // External TexLab specialist
     /// A figure shown in place of the text.
     var shownPicture: ShownPicture?
+    // External TexLab specialist
+    /// Document Setup, shown in place of the text.
+    var documentSetup: DocumentSetupState?
     /// The documents shown, oldest first, for Go Back and Go Forward.
     var fileHistory: [ObjectIdentifier] = []
     var fileHistoryIndex = -1

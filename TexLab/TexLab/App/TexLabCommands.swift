@@ -90,6 +90,12 @@ struct TexLabCommands: Commands {
                 .keyboardShortcut(.upArrow, modifiers: [.command, .control])
                 .disabled(session?.project?.mainFile == nil || session?.isMainFile != false)
             }
+            // External TexLab specialist
+            Button(session?.documentSetup == nil ? "Document Setup" : "Close Document Setup") {
+                session?.documentSetup == nil ? session?.openDocumentSetup() : session?.closeDocumentSetup()
+            }
+            .keyboardShortcut(",", modifiers: [.command, .option])
+            .disabled(session?.canShowDocumentSetup != true)
             Divider()
             previewZoomCommands
             Toggle("Two Pages", isOn: $previewShowsTwoPages)

@@ -23,7 +23,7 @@ struct EditorFileBar: View {
                     .frame(width: 20, height: 20)
             }
             // External TexLab specialist
-            .disabled(!session.canGoBack && session.shownPicture == nil)
+            .disabled(!session.canGoBack && session.shownPicture == nil && session.documentSetup == nil)
             .help("Go Back (⌃⌘←)")
             .accessibilityLabel("Go Back")
             Button {
@@ -52,7 +52,19 @@ struct EditorFileBar: View {
 
             Spacer(minLength: 8)
 
-            if let state = session.preambleState, !session.showsBibliographyEditor {
+            // External TexLab specialist
+            if session.canShowDocumentSetup, session.documentSetup == nil {
+                Button {
+                    session.openDocumentSetup()
+                } label: {
+                    Label("Document Setup", systemImage: "slider.horizontal.3")
+                        .labelStyle(.titleAndIcon)
+                }
+                .fixedSize()
+                .help("Change the page, packages, commands, theorems and snippets without writing LaTeX")
+            }
+
+            if let state = session.preambleState, !session.showsBibliographyEditor, session.documentSetup == nil {
                 Button {
                     session.editor.togglePreamble()
                 } label: {
