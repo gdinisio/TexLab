@@ -69,9 +69,11 @@ struct SourceEditor: NSViewRepresentable {
         coordinator.parent = self
         coordinator.textView?.configuration = configuration
         if scrollView.isHidden != isHidden {
-            if isHidden, let textView = coordinator.textView, let window = textView.window, window.firstResponder === textView {
-                // Typing mustn't go into text that isn't shown. External TexLab specialist: before
-                // hiding it, or AppKit looks for the next view to focus and can go round forever.
+            // External TexLab specialist
+            if isHidden, let window = scrollView.window, let focused = window.firstResponder as? NSView, focused.isDescendant(of: scrollView) {
+                // Typing mustn't go into text that isn't shown. Before it's hidden: AppKit
+                // would look for another view to focus, through the window being updated here,
+                // and that can go on forever.
                 window.makeFirstResponder(nil)
             }
             scrollView.isHidden = isHidden

@@ -2,6 +2,21 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## 2027-01-02 — Tables and figures by hand (v1.65)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- `InPlaceEditing` holds the table or picture being changed, and previews of references stay
+  away while it does. The table's source is changed cell by cell, so its spacing is kept.
+- Everything on the `wip/` branches is merged.
+
+### Left open
+
+- Cells show LaTeX, not its result. Tables with more than 1,000 cells open as source.
+- Resizing a picture drops its `height`, which would distort it.
+
 ## 2027-01-02 — Document Setup (v1.64)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*

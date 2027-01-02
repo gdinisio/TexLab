@@ -41,6 +41,10 @@ final class SourceTextView: NSTextView {
     var clickedPicture: (point: NSPoint, image: NSImage, title: String, url: URL?)?
 
     // External TexLab specialist
+    /// The table or picture being changed where it's drawn.
+    let inPlace = InPlaceEditing()
+
+    // External TexLab specialist
     /// Shows what a reference points to when the pointer rests on it.
     private(set) lazy var referenceHover = ReferenceHover(textView: self)
 
@@ -738,6 +742,13 @@ final class SourceTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         hideCompletion()
+        // External TexLab specialist
+        inPlace.isTrackingMouse = true
+        let openTable = inPlace.table
+        defer {
+            inPlace.isTrackingMouse = false
+            if openTable != nil, openTable === inPlace.table { finishTableEditingIfLeft() }
+        }
         let point = convert(event.locationInWindow, from: nil)
         // External TexLab specialist
         let clicked = clickedPicture
@@ -770,6 +781,8 @@ final class SourceTextView: NSTextView {
             default:
                 break
             }
+            // External TexLab specialist
+            if case .math(_, let region) = replacement.kind, beginTableEditing(region, at: point) { return }
             switch replacement.kind {
             case .math(_, let region):
                 // Clicking a formula edits it: its source appears with the caret at the end.
@@ -977,6 +990,8 @@ final class SourceTextView: NSTextView {
         if became {
             DispatchQueue.main.async { [weak self] in
                 self?.updateEditingPreview()
+                // External TexLab specialist
+                self?.finishTableEditingIfLeft()
             }
         }
         return became

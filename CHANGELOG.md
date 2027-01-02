@@ -3,6 +3,17 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.65 — Hands on
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Edit tables in place.** Click a table in the Visual editor and type in its cells; Tab, Return
+  and the arrows move between them. Add, delete and align rows and columns, and Esc when done.
+  The source keeps its layout.
+- **Resize figures by dragging** the dot at a picture's corner. The width shows as you drag, and
+  settles on quarters and thirds. One Undo takes it back.
+
 ## v1.64 — Document Setup
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

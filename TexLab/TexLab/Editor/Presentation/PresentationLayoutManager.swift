@@ -83,7 +83,17 @@ final class Replacement {
 
     func movingBy(_ delta: Int) -> Replacement {
         // External TexLab specialist
-        let moved = Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
+        // What it stands for moves with it, or a click would go to where that was.
+        let movedKind: Kind
+        switch kind {
+        case .math(let image, let region): movedKind = .math(image, region: region.shifted(by: delta))
+        case .fold(let region, let thumbnail): movedKind = .fold(region.shifted(by: delta), thumbnail: thumbnail)
+        case .label(var label, let image):
+            label.range.location += delta
+            movedKind = .label(label, image: image)
+        case .hidden: movedKind = .hidden
+        }
+        let moved = Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: movedKind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
         moved.equationNumber = equationNumber
         return moved
     }
@@ -438,6 +448,9 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
                 kept.append(replacement)
             } else if replacement.range.location >= oldEnd {
                 kept.append(replacement.movingBy(delta))
+            // External TexLab specialist
+            } else if replacement.isTableEditor, editedRange.location > replacement.range.location, oldEnd < NSMaxRange(replacement.range) {
+                kept.append(replacement.adjusted(editedRange: editedRange, changeInLength: delta))
             } else {
                 let start = min(replacement.range.location, editedRange.location)
                 let end = max(NSMaxRange(replacement.range) + delta, NSMaxRange(editedRange))
