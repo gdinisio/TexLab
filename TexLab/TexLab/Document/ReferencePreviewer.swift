@@ -45,7 +45,16 @@ final class ReferencePreviewer {
     /// What the keys of `use` point to.
     func previews(for use: ReferenceUse) async -> [ReferencePreview] {
         guard let builder = makeBuilder() else { return [] }
-        return await Task.detached(priority: .userInitiated) { builder.previews(for: use) }.value
+        let previews = await Task.detached(priority: .userInitiated) { builder.previews(for: use) }.value
+        return previews.map(numbered)
+    }
+
+    /// `preview` with its printed number, as in Theorem 2 and Equation (3).
+    private func numbered(_ preview: ReferencePreview) -> ReferencePreview {
+        guard ![.citation, .missing, .other].contains(preview.kind), let number = session?.numbers.currentNumber(of: preview.key) else { return preview }
+        var preview = preview
+        preview.heading += "\u{A0}" + (preview.kind == .equation ? "(\(number))" : number)
+        return preview
     }
 
     private func makeBuilder() -> ReferencePreviewBuilder? {

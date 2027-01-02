@@ -194,6 +194,8 @@ final class DocumentSession {
     /// Previews of included files that aren't open, with the date the file had.
     @ObservationIgnored var inclusionPreviewCache: [String: (date: Date?, path: String, preview: InclusionPreview)] = [:]
     @ObservationIgnored var needsAnotherMathRender = false
+    // External TexLab specialist
+    @ObservationIgnored let numbers = DocumentNumbers()
     @ObservationIgnored var hasScannedFolds = false
     @ObservationIgnored var projectRefreshTask: Task<Void, Never>?
     @ObservationIgnored var projectWatchers: [DirectoryWatcher] = []
@@ -299,6 +301,8 @@ final class DocumentSession {
         automaticTypesetTask?.cancel()
         typesetTask?.cancel()
         needsAnotherTypeset = false
+        // External TexLab specialist
+        numbers.loading?.cancel()
     }
 
     // MARK: - Editing

@@ -144,6 +144,8 @@ extension DocumentSession {
             }
         )
 
+        // External TexLab specialist
+        numbersWillTypeset()
         status = .running
         typesetTask = Task { [weak self] in
             let work = Task.detached(priority: .userInitiated) {
@@ -187,6 +189,8 @@ extension DocumentSession {
         }
         pdfFileURL = nil
         synctex = nil
+        // External TexLab specialist
+        loadNumbers()
     }
 
     private func finishTypesetting(_ result: TypesetResult, exportName: String) {
@@ -235,6 +239,8 @@ extension DocumentSession {
                 status = .failed(errors: max(errors, 1), producedPDF: result.pdfData != nil)
             }
             updateIssueMarkers()
+            // External TexLab specialist
+            loadNumbers(afterTypesetting: true)
         }
 
         if needsAnotherTypeset {

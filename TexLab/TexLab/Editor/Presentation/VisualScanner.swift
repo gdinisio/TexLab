@@ -73,6 +73,13 @@ nonisolated struct VisualLabel: Sendable, Equatable {
     var kind: Kind
     /// Whether something else is on its line, such as a second picture.
     var sharesLine = false
+    // External TexLab specialist
+    /// What a chip refers to, for showing what is printed there.
+    var reference: VisualReference?
+    /// The printed number, and whether it may have changed since.
+    var number: VisualNumber?
+    /// What a command of the document stands for, when it isn't plain text.
+    var runs: [VisualRun] = []
 
     var fillsLine: Bool {
         switch kind {
@@ -97,6 +104,9 @@ nonisolated struct VisualElement: Sendable, Equatable {
     var role: VisualRole = .plain
     /// The size of the content relative to the text, if a command such as `\Large` sets it.
     var scale: Double?
+    // External TexLab specialist
+    /// The colour a command of the document sets the content in.
+    var colour: String?
     /// Markup hidden while the element is shown.
     var hidden: [NSRange] = []
     var label: VisualLabel?
@@ -155,9 +165,6 @@ nonisolated enum VisualScanner {
         #"\\(tableofcontents|listoffigures|listoftables|newpage|clearpage|cleardoublepage|pagebreak|appendix|printbibliography)(?![A-Za-z])\*?(?:\[[^\]\n]*\])?"#
     )
     private static let bibliographyPattern = regex(#"\\(bibliography|bibliographystyle)\s*\{[^{}\n]*\}"#)
-
-    // External TexLab specialist
-    private static let commandPattern = regex(#"\\([A-Za-z]+)(?![A-Za-z@])(?:\{\})?"#)
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
         try! NSRegularExpression(pattern: pattern)
@@ -284,14 +291,10 @@ nonisolated enum VisualScanner {
             }
         }
         // External TexLab specialist
-        if !stylesOnly, body.length > 0, let texts = catalog?.texts, !texts.isEmpty {
+        if body.length > 0, let commands = catalog?.commands {
             // Not in markup that is hidden or shown as something else.
             let taken = Exclusions(elements.flatMap { $0.hidden + ($0.label.map { [$0.range] } ?? []) })
-            for match in commandPattern.matches(in: string as String, range: body) where !isEscaped(match.range.location, in: string) {
-                guard let text = texts[string.substring(with: match.range(at: 1))],
-                      !exclusions.overlaps(match.range), !taken.overlaps(match.range) else { continue }
-                elements.append(VisualElement(range: match.range, label: VisualLabel(range: match.range, text: text, kind: .value(scale: 1, bold: false, italic: false))))
-            }
+            elements += commands.elements(in: string, range: body, excluding: exclusions, taken: taken, stylesOnly: stylesOnly)
         }
         return elements.sorted {
             $0.range.location != $1.range.location ? $0.range.location < $1.range.location : $0.range.length > $1.range.length
@@ -381,7 +384,11 @@ nonisolated enum VisualScanner {
                 text = list
                 image = "link"
             }
-            let label = VisualLabel(range: whole, text: text, kind: .chip(systemImage: image))
+            var label = VisualLabel(range: whole, text: text, kind: .chip(systemImage: image))
+            // External TexLab specialist
+            if command != "label" {
+                label.reference = VisualReference(command: command, opening: string.substring(with: match.range), keys: list.components(separatedBy: ", "))
+            }
             elements.append(VisualElement(range: whole, label: label))
         }
         return elements

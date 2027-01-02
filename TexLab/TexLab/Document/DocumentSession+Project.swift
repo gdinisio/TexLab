@@ -88,6 +88,8 @@ extension DocumentSession {
                 RecentProjects.shared.record(snapshot)
             }
             self.watch(snapshot.tree)
+            // External TexLab specialist
+            self.loadNumbers()
         }
     }
 

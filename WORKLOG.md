@@ -5,9 +5,26 @@ What was done, and what was learned that the code alone doesn't say. Newest firs
 ## Unfinished, on branches
 
 *By: External TexLab specialist.* Each is one commit on v1.56, builds, and isn't fully tested
-or merged: `wip/tables` (edit tables in place, resize figures by dragging), `wip/numbers` (real numbers instead of labels, more of a
-document's own commands) and `wip/document-setup` (a page for packages, commands, theorems and
+or merged: `wip/tables` (edit tables in place, resize figures by dragging), and `wip/document-setup` (a page for packages, commands, theorems and
 page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
+
+## 2027-01-02 — Real numbers and own commands (v1.62)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- Numbers are read from the main file's `.aux`, never a chapter's typeset alone, and compared
+  with the source that was typeset to tell which may be out of date (`Numbers/`).
+- A figure's caption number is part of what is typeset, so a figure waits until the numbers have
+  been read. While a new number is typeset its old image stays.
+
+### Left open
+
+- Several numbered lines of one formula show a range, such as (2)–(4). `\pageref` shows the
+  number only.
+- Once, in a busy test, formulas inside own commands sat too high. It didn't happen again.
+- Each analysis takes about 25 ms longer in a file of 100 KB.
 
 ## 2027-01-02 — Slow plots (v1.61)
 

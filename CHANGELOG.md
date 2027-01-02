@@ -3,6 +3,17 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.62 — By the numbers
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **The Visual editor shows real numbers**: "Figure 3", "(7)", "[12]" for references, citations,
+  captions, headings, theorems and equations, and in the previews of references too. They come
+  from the last typesetting, and are dimmed when a change since may have moved them.
+- **Your own commands show their result**, now also those with arguments or maths in them. Ones
+  that do more than stand for text stay as source.
+
 ## v1.61 — Plots don't keep you waiting
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

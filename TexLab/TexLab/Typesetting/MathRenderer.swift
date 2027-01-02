@@ -15,6 +15,9 @@ nonisolated struct RenderedMath: Sendable {
     var size: CGSize
     /// How far the formula reaches below the baseline, in PDF points.
     var depth: CGFloat
+    // External TexLab specialist
+    /// Where the numbers of its captions are, as parts of the page from its top left corner.
+    var numberRects: [CGRect] = []
 }
 
 /// Typesets formulas with the user's TeX distribution, all in one run, so the editor can
@@ -105,15 +108,25 @@ nonisolated enum MathRenderer {
         var source = "\\documentclass{article}\n" + preamble + "\n"
         if snippets.contains(where: { $0.value.isFloat }) {
             // A float is typeset in a minipage, where \caption works as in the float. Its
-            // caption isn't numbered: the number depends on the rest of the document.
-            source += "\\makeatletter\n\\providecommand\\TexLabFloat[1]{\\def\\@captype{#1}}\n"
+            // caption has the number the last typesetting gave it, or none: that depends on the
+            // rest of the document.
+            // External TexLab specialist
+            source += #"""
+            \makeatletter
+            \providecommand\TexLabFloat[2][]{\def\@captype{#2}\if\relax\detokenize{#1}\relax\else
+              \setcounter{#2}{0}\@namedef{the#2}{\ifcase\value{#2}#1\fi}%
+              \expandafter\let\csname fnum@#2\expandafter\endcsname\csname TexLabNumber@#2\endcsname\fi}
+            \AtBeginDocument{\expandafter\let\csname TexLabNumber@figure\endcsname\fnum@figure
+              \expandafter\let\csname TexLabNumber@table\endcsname\fnum@table}
+
+            """#
             source += "\\AtBeginDocument{\\def\\fnum@figure{\\figurename}\\def\\fnum@table{\\tablename}}\n\\makeatother\n"
         }
         source += "\\usepackage[active,tightpage,auctex]{preview}\n\\setlength\\PreviewBorder{1pt}\n\\pagestyle{empty}\n\\begin{document}\n"
         for (_, region) in snippets {
             if region.isBlock {
                 // On lines of its own, so a comment at the end of a line ends there.
-                source += "\\begin{preview}\n" + region.snippet + "\n\\end{preview}\n"
+                source += "\\begin{preview}\n" + region.numberedSnippet + "\n\\end{preview}\n"
             } else {
                 let math = region.isDisplay ? "\\displaystyle " + region.snippet : region.snippet
                 source += "\\begin{preview}$" + math + "$\\end{preview}\n"
@@ -164,9 +177,29 @@ nonisolated enum MathRenderer {
                   let data = page.dataRepresentation else { continue }
             let bounds = page.bounds(for: .mediaBox)
             let depth = report.depths[number].map { $0 + report.bottomBorder } ?? report.bottomBorder
-            rendered[snippet.key] = RenderedMath(pdfData: data, size: bounds.size, depth: depth)
+            rendered[snippet.key] = RenderedMath(pdfData: data, size: bounds.size, depth: depth, numberRects: numberRects(snippet.value.captionNumbers, on: page))
         }
         return rendered
+    }
+
+    // External TexLab specialist
+    /// Where the numbers of captions are on the page: each after a word, as in Figure 3.
+    private static func numberRects(_ numbers: [String], on page: PDFPage) -> [CGRect] {
+        guard !numbers.isEmpty, let text = page.string as NSString? else { return [] }
+        let bounds = page.bounds(for: .mediaBox)
+        var rects: [CGRect] = []
+        var start = 0
+        for number in numbers {
+            let pattern = #"(?<=\p{L}\.?\s?)"# + NSRegularExpression.escapedPattern(for: number) + #"(?![\p{L}\d]|\.\d)"#
+            let found = text.range(of: pattern, options: .regularExpression, range: NSRange(location: start, length: text.length - start))
+            guard found.location != NSNotFound, let box = page.selection(for: found)?.bounds(for: page), !box.isEmpty else { return [] }
+            start = NSMaxRange(found)
+            rects.append(CGRect(
+                x: (box.minX - bounds.minX) / bounds.width, y: (bounds.maxY - box.maxY) / bounds.height,
+                width: box.width / bounds.width, height: box.height / bounds.height
+            ))
+        }
+        return rects
     }
 
     /// The document preamble without its class, which the renderer supplies.

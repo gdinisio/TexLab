@@ -13,6 +13,9 @@ final class MathImage {
     /// Size in PDF points for 10 pt text.
     let size: CGSize
     let depth: CGFloat
+    // External TexLab specialist
+    /// Where the numbers of its captions are, as parts of it from its top left corner.
+    let numberRects: [CGRect]
     /// The margin the renderer leaves around the formula, in PDF points, which holds
     /// strokes that reach past its box. The text is set as if it weren't there.
     static let border: CGFloat = 1
@@ -22,6 +25,7 @@ final class MathImage {
         self.image = image
         size = rendered.size
         depth = rendered.depth
+        numberRects = rendered.numberRects
     }
 }
 
@@ -58,6 +62,9 @@ final class Replacement {
     let verticalSpace: CGFloat
     /// Starts a new line after it, as `\\` does.
     let breaksLine: Bool
+    // External TexLab specialist
+    /// The number at the trailing edge, beside display math.
+    var equationNumber: EquationNumber?
     /// Distinguishes replacements that look different, for updating only what changed.
     let identity: String
 
@@ -75,7 +82,10 @@ final class Replacement {
     }
 
     func movingBy(_ delta: Int) -> Replacement {
-        Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
+        // External TexLab specialist
+        let moved = Replacement(range: NSRange(location: range.location + delta, length: range.length), kind: kind, size: size, descent: descent, fillsLine: fillsLine, bleed: bleed, margin: margin, verticalSpace: verticalSpace, breaksLine: breaksLine, identity: identity)
+        moved.equationNumber = equationNumber
+        return moved
     }
 
     /// Draws the replacement in `rect` (flipped view coordinates).
@@ -85,7 +95,8 @@ final class Replacement {
             if region.isBlock {
                 // External TexLab specialist
                 // Drawings and tables keep their colours.
-                RenderedPaper.draw(math.image, in: rect)
+                // A caption's number that may have changed is dimmed.
+                RenderedPaper.draw(math.image, in: rect, dimming: region.numberIsStale ? math.numberRects : [])
             } else {
                 Self.drawTinted(math.image, in: rect.insetBy(dx: -bleed, dy: -bleed))
             }
@@ -497,7 +508,7 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         var line = NSRange()
         _ = lineFragmentRect(forGlyphAt: glyph, effectiveRange: &line)
         return replacements(anchoredIn: characterRange(forGlyphRange: line, actualGlyphRange: nil)).first {
-            !$0.isHidden && drawingRect(of: $0, in: textContainer, at: origin).contains(point)
+            !$0.isHidden && drawing(of: $0, in: textContainer, at: origin).rect.contains(point)
         }
     }
 
@@ -760,13 +771,16 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
 
         for replacement in replacements(anchoredIn: characters) where !replacement.isHidden {
             // External TexLab specialist
-            replacement.draw(in: drawingRect(of: replacement, in: textContainer, at: origin), font: font)
+            let (rect, edge) = drawing(of: replacement, in: textContainer, at: origin)
+            replacement.draw(in: rect, font: font)
+            replacement.equationNumber?.draw(trailingAt: edge, middle: rect.midY)
         }
     }
 
     // External TexLab specialist
-    /// Where `replacement` is drawn, with the text container at `origin`.
-    private func drawingRect(of replacement: Replacement, in textContainer: NSTextContainer, at origin: NSPoint) -> NSRect {
+    /// Where `replacement` is drawn, and the edge its number ends at, with the text container at
+    /// `origin`.
+    private func drawing(of replacement: Replacement, in textContainer: NSTextContainer, at origin: NSPoint) -> (rect: NSRect, edge: CGFloat) {
         let glyph = glyphIndexForCharacter(at: replacement.range.location)
         let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
         // External TexLab specialist
@@ -776,6 +790,7 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
         let baseline = fragment.minY + position.y
         let leadingEdge = fragment.minX + position.x
         var x = leadingEdge
+        var edge = leadingEdge + replacement.size.width
         if replacement.fillsLine {
             // Centre in the visible text width, like display math in the PDF.
             let padding = textContainer.lineFragmentPadding
@@ -790,14 +805,20 @@ final class PresentationLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
             usable -= leading + max(-(style?.tailIndent ?? 0), 0)
             // External TexLab specialist
             x = max(fragment.minX + padding + leading + (usable - replacement.size.width) / 2, leadingEdge)
+            edge = fragment.minX + padding + leading + usable
+            if let number = replacement.equationNumber {
+                // The formula makes way when it reaches as far as its number.
+                x = max(min(x, edge - number.room - replacement.size.width), leadingEdge)
+            }
         }
         // On whole pixels, so formulas, chips and pictures have crisp edges and sit on
         // the baseline of the text around them.
-        return NSRect(
+        let rect = NSRect(
             x: pixelAligned(origin.x + x),
             y: pixelAligned(origin.y + baseline) - (replacement.size.height - replacement.descent),
             width: replacement.size.width,
             height: replacement.size.height
         )
+        return (rect, origin.x + edge)
     }
 }

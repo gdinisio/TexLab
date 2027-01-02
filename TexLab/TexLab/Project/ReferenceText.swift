@@ -235,7 +235,7 @@ nonisolated struct ReferenceText {
             } else if let added = Self.declarations[name] {
                 skipSpaces()
                 set(style.union(added))
-            } else if let word = Self.words[name] ?? catalog.texts[name] {
+            } else if let word = Self.words[name] ?? catalog.commands.plainText(of: name) {
                 add(word)
                 skipEmptyGroupOrSpaces()
             } else {

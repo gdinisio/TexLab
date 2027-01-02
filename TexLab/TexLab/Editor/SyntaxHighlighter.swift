@@ -263,10 +263,17 @@ final class SyntaxHighlighter {
     /// Colours the text affected by an edit, as its own attribute-only edit once the
     /// character change has been processed.
     func highlight(_ storage: NSTextStorage, editedRange: NSRange) {
-        let region = Self.region(in: storage.mutableString, around: editedRange)
+        var region = Self.region(in: storage.mutableString, around: editedRange)
+        // External TexLab specialist
+        let commands = catalog?.commands
         let previous = blocks
         let previousAlignments = alignments
         scanParagraphs(of: storage)
+        // External TexLab specialist
+        if let commands, commands != catalog?.commands {
+            // A command that changed can style text anywhere.
+            region = NSRange(location: 0, length: storage.length)
+        }
         apply(to: storage, in: region)
         // Opening or closing a block changes the layout of text the edit didn't touch.
         let changed = previous.filter { !blocks.contains($0) } + blocks.filter { !previous.contains($0) }
@@ -471,7 +478,7 @@ final class SyntaxHighlighter {
         let string = storage.mutableString
         let excluded = scan.regions.map(\.range) + scan.tokens.filter { $0.kind == .verbatim || $0.kind == .comment }.map(\.range)
         // Outer commands come first, so nested ones combine: \textbf{\emph{…}} is bold italic.
-        for element in VisualScanner.scan(string, range: region, excluding: excluded, stylesOnly: true) {
+        for element in VisualScanner.scan(string, range: region, excluding: excluded, stylesOnly: true, catalog: catalog) {
             guard let content = element.contentRange, content.length > 0, NSMaxRange(content) <= NSMaxRange(region) else { continue }
             switch element.role {
             case .plain:
@@ -497,6 +504,10 @@ final class SyntaxHighlighter {
                     let size = (base * CGFloat(scale)).rounded()
                     storage.addAttribute(.font, value: NSFont(descriptor: font.fontDescriptor, size: size) ?? font, range: run)
                 }
+            }
+            // External TexLab specialist
+            if let colour = element.colour {
+                storage.addAttribute(.foregroundColor, value: VisualColours.colour(colour), range: content)
             }
             guard !element.style.isEmpty else { continue }
             storage.enumerateAttribute(.font, in: content) { value, run, _ in
