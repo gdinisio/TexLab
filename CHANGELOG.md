@@ -3,6 +3,16 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.61 — Plots don't keep you waiting
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Plots appear as they are ready**, a couple at a time, once formulas and simple drawings are
+  there. A chapter with several used to show none until all were done, and on a busy Mac could
+  run out of time and show none at all.
+- After a change to the preamble, drawings stay on the page until their new version is ready.
+
 ## v1.60 — Ready to hand in
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

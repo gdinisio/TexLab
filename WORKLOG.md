@@ -9,6 +9,21 @@ or merged: `wip/tables` (edit tables in place, resize figures by dragging), `wip
 document's own commands) and `wip/document-setup` (a page for packages, commands, theorems and
 page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
 
+## 2027-01-02 — Slow plots (v1.61)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Found and fixed
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| Plots stay as source for a minute, or for good | Up to 24 drawings shared one TeX run, which shows nothing until it ends and stops at 60 s. Each plot was typeset twice, as the figure and as the picture in it. Plots now go two to a run, figures first. | `DocumentSession+Math` |
+
+### Left open
+
+- A picture that uses a value its figure sets outside it can't be typeset alone, so it has no
+  preview of its own while it's edited. The figure shows.
+
 ## 2027-01-02 — Final Check (v1.60)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*

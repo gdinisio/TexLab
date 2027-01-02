@@ -179,6 +179,9 @@ final class DocumentSession {
     /// The preamble and engine the cached formulas were typeset with.
     @ObservationIgnored var mathCacheSignature = ""
     // External TexLab specialist
+    /// Images from before the preamble changed, shown until theirs are typeset again.
+    @ObservationIgnored var outdatedMath: [String: MathImage] = [:]
+    // External TexLab specialist
     /// What references point to, for when the pointer rests on one.
     @ObservationIgnored private(set) lazy var referencePreviewer = ReferencePreviewer(session: self)
     @ObservationIgnored var mathRenderTask: Task<Void, Never>?

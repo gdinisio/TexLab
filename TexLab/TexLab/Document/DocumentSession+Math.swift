@@ -19,6 +19,25 @@ extension DocumentSession {
     private static let mathBatchSize = 150
     /// The most drawings and tables typeset in one run, which take longer than formulas.
     private static let blockBatchSize = 24
+    // External TexLab specialist
+    /// The most plots typeset in one run: each can take seconds, and none shows before the run
+    /// is over.
+    private static let plotBatchSize = 2
+
+    /// Drawings that take TeX seconds rather than a moment.
+    private static func isPlot(_ region: MathRegion) -> Bool {
+        region.isBlock && region.snippet.contains("\\addplot")
+    }
+
+    /// Plots in the order to typeset them: figures before the pictures inside them, which are
+    /// only shown while the figure's source is.
+    private static func plotsInOrder(_ regions: [MathRegion]) -> [MathRegion] {
+        let plots = regions.filter(isPlot)
+        func isInside(_ region: MathRegion) -> Bool {
+            plots.contains { $0.range.length > region.range.length && $0.snippet.contains(region.snippet) }
+        }
+        return plots.filter { !isInside($0) } + plots.filter(isInside)
+    }
 
     /// Called when the editor attaches, before the first analysis.
     func configureLivePreview() {
@@ -99,7 +118,8 @@ extension DocumentSession {
 
         var missing: [String: MathRegion] = [:]
         var blockCount = 0
-        for region in regions where missing.count < Self.mathBatchSize {
+        // External TexLab specialist
+        for region in regions where missing.count < Self.mathBatchSize && !Self.isPlot(region) {
             let key = region.key
             guard keepsOldImages || mathCache[key] == nil, !failedMathKeys.contains(key) else { continue }
             if region.isBlock {
@@ -108,7 +128,17 @@ extension DocumentSession {
             }
             missing[key] = region
         }
+        // External TexLab specialist
+        // Plots come once everything else is there, a few at a time.
+        if missing.isEmpty {
+            for region in Self.plotsInOrder(regions) where missing.count < Self.plotBatchSize {
+                guard keepsOldImages || mathCache[region.key] == nil, !failedMathKeys.contains(region.key) else { continue }
+                missing[region.key] = region
+            }
+        }
         guard !missing.isEmpty else {
+            // External TexLab specialist
+            outdatedMath = [:]
             editor.setRenderedMath(mathCache)
             return
         }
@@ -165,8 +195,14 @@ extension DocumentSession {
         }
 
         if signature == mathCacheSignature {
+            // External TexLab specialist
             if replacesCache {
+                // Those of later runs stay on screen until theirs is over.
+                outdatedMath = mathCache
                 mathCache = [:]
+            }
+            for key in requested {
+                outdatedMath[key] = nil
             }
             for (key, rendered) in results {
                 if let image = MathImage(rendered) {
@@ -176,7 +212,7 @@ extension DocumentSession {
             // Don't try formulas TeX couldn't typeset again until the preamble changes.
             failedMathKeys.formUnion(requested.subtracting(results.keys))
             pruneMathCache()
-            editor.setRenderedMath(mathCache)
+            editor.setRenderedMath(outdatedMath.merging(mathCache) { $1 })
             editor.setFailedRenderKeys(failedMathKeys)
         }
 
