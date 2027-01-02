@@ -104,6 +104,7 @@ extension DocumentSession {
     func show(_ document: TeXDocument, line: Int? = nil, recordsHistory: Bool = true) {
         // External TexLab specialist
         shownPicture = nil
+        documentSetup = nil
         guard document !== currentDocument else {
             if let line {
                 editor.revealLine(line)
@@ -217,6 +218,10 @@ extension DocumentSession {
         // External TexLab specialist
         if shownPicture != nil {
             closePicture()
+            return
+        }
+        if documentSetup != nil {
+            closeDocumentSetup()
             return
         }
         moveInHistory(by: -1)

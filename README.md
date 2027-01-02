@@ -86,6 +86,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   (Option-Return inserts a plain line break); brackets and `$` pair automatically, and
   typing an opening bracket with a selection wraps it; Tab and Shift-Tab indent lines;
   ⌘/ comments lines.
+- **Document Setup** (⌥⌘,) — page, packages, commands, theorems and snippets as settings,
+  explained in plain words, with what each package has inside.
 - **Real numbers** — references, citations, captions, theorems and equations show the numbers of
   the last typesetting in the Visual editor, and the document's own commands their result.
 - **Final Check** — Typeset ▸ Final Check… (⇧⌘R) looks for errors, broken references, leftover

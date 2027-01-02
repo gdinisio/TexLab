@@ -120,11 +120,14 @@ struct ProjectWindowView: View {
                 EditorFileBar(session: session)
             }
             ZStack {
-                SourceEditor(configuration: editorConfiguration, session: session, isHidden: session.showsBibliographyEditor || session.shownPicture != nil)
+                SourceEditor(configuration: editorConfiguration, session: session, isHidden: session.showsBibliographyEditor || session.shownPicture != nil || session.documentSetup != nil)
                 if session.showsBibliographyEditor {
                     BibliographyEditor(session: session)
                 }
                 // External TexLab specialist
+                if let setup = session.documentSetup {
+                    DocumentSetupView(session: session, setup: setup)
+                }
                 if let picture = session.shownPicture {
                     PictureViewer(session: session, picture: picture)
                 }

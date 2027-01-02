@@ -2,11 +2,22 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
-## Unfinished, on branches
+## 2027-01-02 — Document Setup (v1.64)
 
-*By: External TexLab specialist.* Each is one commit on v1.56, builds, and isn't fully tested
-or merged: `wip/tables` (edit tables in place, resize figures by dragging), and `wip/document-setup` (a page for packages, commands, theorems and
-page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- `Preamble` reads the preamble into parts that keep their place in the source, and
+  `PreambleDraft` changes only those, so text it doesn't know stays as it was.
+- `PackageLibrary` reads TeX Live's own package list and the `.sty` files for what is inside.
+- 899 variants of the settings were typeset. The errors left come from removing a package that
+  is in use or changing a used command's blanks, which it warns of, and natbib in letters.
+
+### Left open
+
+- `\def` and `\declaretheorem` are shown but can't be changed. Environments can't be edited,
+  and commands have no preview.
 
 ## 2027-01-02 — The freeze on opening a picture (v1.63)
 

@@ -3,6 +3,20 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.64 — Document Setup
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Document Setup**, in the bar above the text or ⌥⌘, — the preamble as a page of settings, each
+  explained in plain words. Esc goes back to the text. From a chapter it opens the main file's.
+- **Page**: paper, margins, font, text size, line spacing, language, headers and footers, with a
+  small page that shows them.
+- **Packages**: what each one is for, what in your document uses it, its options, the commands
+  it has inside, and its manual. Search every package on your Mac and add one with a click.
+- **Commands, theorems and snippets**: see, add, change and rename them, everywhere they're used.
+- One Undo takes back one change, and anything it doesn't understand is left as it is.
+
 ## v1.63 — Pictures don't freeze it
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is
