@@ -3,6 +3,13 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.63 — Pictures don't freeze it
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Opening a picture could freeze TexLab** while the insertion point was in the text. Since v1.56.
+
 ## v1.62 — By the numbers
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

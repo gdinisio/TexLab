@@ -8,6 +8,14 @@ What was done, and what was learned that the code alone doesn't say. Newest firs
 or merged: `wip/tables` (edit tables in place, resize figures by dragging), and `wip/document-setup` (a page for packages, commands, theorems and
 page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
 
+## 2027-01-02 — The freeze on opening a picture (v1.63)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+| Seen | Cause | Fixed in |
+|---|---|---|
+| TexLab stops responding when a picture opens | The editor was hidden while it still had the keyboard, and AppKit's search for the next view to focus could go round forever. It now gives the keyboard up first. | `SourceEditor.updateNSView` |
+
 ## 2027-01-02 — Real numbers and own commands (v1.62)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
