@@ -3,6 +3,15 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.66 — Previews let go
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- The preview of a formula goes away when you type past it. It used to follow along, with its
+  progress indicator turning, even onto the next line.
+- It also goes away when the formula loses its closing `$`, or is cut down to one letter.
+
 ## v1.65 — Hands on
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is

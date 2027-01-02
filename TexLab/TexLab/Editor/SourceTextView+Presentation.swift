@@ -357,7 +357,6 @@ extension SourceTextView {
     func setMathRegions(_ regions: [MathRegion]) {
         guard regions != mathRegions else { return }
         mathRegions = regions
-        editingPreviewRegionsDidChange()
         updatePresentation()
     }
 
@@ -372,8 +371,10 @@ extension SourceTextView {
         }
     }
 
-    /// Updates the visual elements found in the source.
+    /// Updates the visual elements found in the source, after its formulas.
     func setVisualElements(_ elements: [VisualElement]) {
+        // External TexLab specialist
+        defer { editingPreviewSourceWasAnalysed() }
         guard elements != visualElements else { return }
         visualElements = elements
         updatePresentation()

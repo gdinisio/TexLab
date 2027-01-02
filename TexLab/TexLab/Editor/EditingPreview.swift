@@ -228,16 +228,17 @@ extension SourceTextView {
     }
 
     /// Keeps the source the preview belongs to in step with an edit, while the text storage
-    /// processes it: an edit in it or at its edges grows or shrinks it, so the preview stays
-    /// until the next analysis finds the formula again.
+    /// processes it: an edit in it grows or shrinks it, so the preview stays until the next
+    /// analysis finds the formula again. What's typed just before or after it isn't part of it.
     func editingPreviewTextWillChange(editedRange: NSRange, changeInLength delta: Int) {
         guard var last = editingPreviewLast else { return }
         let oldEnd = NSMaxRange(editedRange) - delta
         let anchor = last.anchor
-        if NSMaxRange(anchor) < editedRange.location {
+        // External TexLab specialist
+        if NSMaxRange(anchor) <= editedRange.location {
             return
         }
-        if anchor.location > oldEnd {
+        if anchor.location >= oldEnd {
             last.anchor.location += delta
         } else {
             let start = min(anchor.location, editedRange.location)
@@ -247,15 +248,23 @@ extension SourceTextView {
         editingPreviewLast = last
     }
 
-    /// Forgets the last version shown once the source it belonged to is gone — the formula
-    /// was deleted, say — rather than showing it as out of date.
-    func editingPreviewRegionsDidChange() {
+    // External TexLab specialist
+    /// Called when the source has been analysed, even if what it found hasn't changed. Ties the
+    /// last version shown to the formula the insertion point is in now, or forgets it when
+    /// there is none: the formula was deleted, say, or the insertion point has left it.
+    func editingPreviewSourceWasAnalysed() {
         guard let anchor = editingPreviewLast?.anchor else { return }
-        let stillThere = mathRegions.contains { Self.meets($0.range, anchor) }
-            || visualElements.contains { $0.label != nil && Self.meets($0.range, anchor) }
-        if !stillThere {
+        let selection = selectedRange()
+        func isCurrent(_ range: NSRange) -> Bool {
+            Self.meets(range, anchor) && selection.location >= range.location && NSMaxRange(selection) <= NSMaxRange(range)
+        }
+        if let range = mathRegions.first(where: { isCurrent($0.range) })?.range
+            ?? visualElements.first(where: { $0.label != nil && isCurrent($0.range) })?.range {
+            editingPreviewLast?.anchor = range
+        } else {
             editingPreviewLast = nil
         }
+        updateEditingPreview()
     }
 
     // MARK: - What to show
@@ -308,8 +317,10 @@ extension SourceTextView {
             }
         }
 
-        // A formula being edited, which the next analysis will find again.
-        if let last = editingPreviewLast, touches(last.anchor) {
+        // External TexLab specialist
+        // A formula being edited, which the next analysis will find again. One it has found is
+        // dealt with above, and is there only if it needs no preview.
+        if let last = editingPreviewLast, touches(last.anchor), !mathRegions.contains(where: { touches($0.range) }) {
             var stale = last.content
             stale.status = .updating
             return (last.anchor, stale)

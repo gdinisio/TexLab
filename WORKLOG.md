@@ -2,6 +2,17 @@
 
 What was done, and what was learned that the code alone doesn't say. Newest first.
 
+## 2027-01-02 — Formula previews that stayed (v1.66)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- The editing preview remembers the range it belongs to. Text typed at the edge of that range
+  counted as part of it, so the range grew with every letter.
+- An analysis that finds the same formulas as before must still tidy the preview up.
+  `editingPreviewSourceWasAnalysed()` runs after every one, once formulas and elements are both set.
+
 ## 2027-01-02 — Tables and figures by hand (v1.65)
 
 *By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
