@@ -5,10 +5,24 @@ What was done, and what was learned that the code alone doesn't say. Newest firs
 ## Unfinished, on branches
 
 *By: External TexLab specialist.* Each is one commit on v1.56, builds, and isn't fully tested
-or merged: `wip/tables` (edit tables in place, resize figures by dragging), `wip/final-check`
-(a check before submitting), `wip/numbers` (real numbers instead of labels, more of a
+or merged: `wip/tables` (edit tables in place, resize figures by dragging), `wip/numbers` (real numbers instead of labels, more of a
 document's own commands) and `wip/document-setup` (a page for packages, commands, theorems and
 page style). `wip/document-setup` has a stand-in `MySnippetsView.swift`: keep the one on `main`.
+
+## 2027-01-02 — Final Check (v1.60)
+
+*By: External TexLab specialist. Code changed is marked `// External TexLab specialist`.*
+
+### Worth knowing
+
+- It is a floating panel, not a sheet, so the text can be put right while it is open.
+- It typesets in its own build folder (the project's, with `-check`), emptied each time, so
+  nothing left from an earlier run hides a fault.
+
+### Left open
+
+- It doesn't say when an exercise has no solution. Names in theorem titles can be reported
+  as spelling.
 
 ## 2027-01-01 — Snippets (v1.59)
 

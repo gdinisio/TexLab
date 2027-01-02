@@ -86,6 +86,8 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
   (Option-Return inserts a plain line break); brackets and `$` pair automatically, and
   typing an opening bracket with a selection wraps it; Tab and Shift-Tab indent lines;
   ⌘/ comments lines.
+- **Final Check** — Typeset ▸ Final Check… (⇧⌘R) looks for errors, broken references, leftover
+  TODOs, text off the page and spelling in the whole project before you hand it in.
 - **Plots** — Insert ▸ Plot… turns functions written by hand, such as `2sin x`, into a
   pgfplots drawing, with a preview as you type.
 - **Snippets** — the project's own environments are ready to type (`\lem`, Tab), ⌥⌘S saves a

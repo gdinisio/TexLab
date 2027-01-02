@@ -3,6 +3,17 @@
 All notable changes to TexLab are recorded here, grouped by version. Each version
 corresponds to a commit labelled `vX.Y - "…"`.
 
+## v1.60 — Ready to hand in
+
+*Changes in this version by: External TexLab specialist. Each place changed in the code is
+marked `// External TexLab specialist`.*
+
+- **Typeset ▸ Final Check… (⇧⌘R)** looks over the whole project before you submit: LaTeX errors,
+  broken references and citations, missing files, leftover TODOs, text that runs off the page,
+  spelling and repeated words. Click a finding to go there, or set it aside.
+- It typesets a fresh copy of its own and never changes your text. Export the PDF it checked
+  from the same panel.
+
 ## v1.59 — Say it once
 
 *Changes in this version by: External TexLab specialist. Each place changed in the code is
